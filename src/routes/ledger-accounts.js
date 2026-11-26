@@ -23,6 +23,9 @@ const ledgerSchema = Joi.object({
   name: Joi.string().trim().min(2).max(150).required(),
   group_id: Joi.number().integer().positive().required(),
   description: Joi.string().allow('', null).max(1000).optional(),
+  opening_balance: Joi.number().min(0).default(0).optional(),
+  opening_balance_side: Joi.string().valid('Dr', 'Cr').allow('', null).optional(),
+  opening_balance_date: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).allow('', null).optional(),
 });
 
 const groupSchema = Joi.object({
@@ -38,8 +41,11 @@ const BALANCE_SQL = `
   (SELECT COUNT(*) FROM vouchers v WHERE (v.debit_ledger_id = l.id OR v.credit_ledger_id = l.id) AND v.company_id = l.company_id) AS voucher_count`;
 
 function withBalance(row) {
-  const dr = parseFloat(row.total_debit) || 0;
-  const cr = parseFloat(row.total_credit) || 0;
+  const ob = parseFloat(row.opening_balance) || 0;
+  const defaultSide = ['expense', 'asset'].includes(row.nature) ? 'Dr' : 'Cr';
+  const obSide = (row.opening_balance_side === 'Dr' || row.opening_balance_side === 'Cr') ? row.opening_balance_side : defaultSide;
+  const dr = (parseFloat(row.total_debit) || 0) + (obSide === 'Dr' ? ob : 0);
+  const cr = (parseFloat(row.total_credit) || 0) + (obSide === 'Cr' ? ob : 0);
   const net = Math.round((dr - cr) * 100) / 100;
   return {
     ...row,
@@ -373,8 +379,8 @@ router.post('/', canEdit, async (req, res) => {
     if (await nameTaken(value.name, req.companyId)) return res.status(409).json({ success: false, message: `A ledger named "${value.name}" already exists` });
 
     const result = await query(
-      `INSERT INTO ledgers (name, group_id, description, created_by, company_id) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [value.name, value.group_id, value.description || null, req.user.userId, req.companyId]
+      `INSERT INTO ledgers (name, group_id, description, opening_balance, opening_balance_side, opening_balance_date, created_by, company_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [value.name, value.group_id, value.description || null, parseFloat(value.opening_balance) || 0, value.opening_balance_side || null, value.opening_balance_date || null, req.user.userId, req.companyId]
     );
     res.status(201).json({ success: true, data: result.rows[0], message: 'Ledger created' });
   } catch (error) {
@@ -406,8 +412,8 @@ router.put('/:id', canEdit, async (req, res) => {
     if (await nameTaken(value.name, req.companyId, id)) return res.status(409).json({ success: false, message: `A ledger named "${value.name}" already exists` });
 
     await query(
-      'UPDATE ledgers SET name = $1, group_id = $2, description = $3 WHERE id = $4 AND company_id = $5',
-      [value.name, value.group_id, value.description || null, id, req.companyId]
+      'UPDATE ledgers SET name = $1, group_id = $2, description = $3, opening_balance = $4, opening_balance_side = $5, opening_balance_date = $6 WHERE id = $7 AND company_id = $8',
+      [value.name, value.group_id, value.description || null, parseFloat(value.opening_balance) || 0, value.opening_balance_side || null, value.opening_balance_date || null, id, req.companyId]
     );
     const row = await query('SELECT * FROM ledgers WHERE id = $1 AND company_id = $2', [id, req.companyId]);
     res.json({ success: true, data: row.rows[0], message: 'Ledger updated' });

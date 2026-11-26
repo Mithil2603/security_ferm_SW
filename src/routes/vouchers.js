@@ -8,6 +8,7 @@ const { logError } = require('../utils/errorLogger');
 const { VOUCHER_PREFIXES, VOUCHER_TYPE_LABELS, getFinancialYear, getNextVoucherNumber } = require('../utils/voucherNumbering');
 const { sendReport } = require('../utils/tableExport');
 const { deleteVoucher } = require('../utils/voucherDelete');
+const { checkFYOpenForDate } = require('../utils/financialYear');
 
 router.use(authMiddleware);
 router.use(requireCompanyContext);
@@ -446,6 +447,11 @@ router.post('/', requirePermission('manage_vouchers', 'create_vouchers', 'manage
       return res.status(400).json({ success: false, message: sideError });
     }
 
+    const fyLockError = await checkFYOpenForDate(value.voucher_date, req.companyId);
+    if (fyLockError) {
+      return res.status(403).json({ success: false, message: fyLockError });
+    }
+
     const {
       voucher_date, amount,
       debit_account_id, credit_account_id,
@@ -517,7 +523,7 @@ router.put('/:id', requirePermission('manage_vouchers', 'edit_vouchers'), async 
     const { id } = req.params;
 
     // Only draft or pending_approval vouchers can be edited
-    const existing = await query('SELECT status FROM vouchers WHERE id = $1 AND company_id = $2', [id, req.companyId]);
+    const existing = await query('SELECT status, voucher_date FROM vouchers WHERE id = $1 AND company_id = $2', [id, req.companyId]);
     if (existing.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Voucher not found' });
     }
@@ -533,6 +539,13 @@ router.put('/:id', requirePermission('manage_vouchers', 'edit_vouchers'), async 
     const sideError = await validateVoucherSides(value, req.companyId);
     if (sideError) {
       return res.status(400).json({ success: false, message: sideError });
+    }
+
+    const fyLockError =
+      (await checkFYOpenForDate(existing.rows[0].voucher_date, req.companyId)) ||
+      (await checkFYOpenForDate(value.voucher_date, req.companyId));
+    if (fyLockError) {
+      return res.status(403).json({ success: false, message: fyLockError });
     }
 
     const {
@@ -589,6 +602,11 @@ router.post('/:id/approve', requirePermission('manage_vouchers', 'approve_vouche
       return res.status(400).json({ success: false, message: 'Only pending approval vouchers can be approved' });
     }
 
+    const approveFyLockError = await checkFYOpenForDate(existing.rows[0].voucher_date, req.companyId);
+    if (approveFyLockError) {
+      return res.status(403).json({ success: false, message: approveFyLockError });
+    }
+
     const result = await query(`
       UPDATE vouchers
       SET status = 'posted',
@@ -628,6 +646,11 @@ router.post('/:id/cancel', requirePermission('manage_vouchers', 'delete_vouchers
     }
     if (existing.rows[0].status === 'cancelled') {
       return res.status(400).json({ success: false, message: 'Voucher is already cancelled' });
+    }
+
+    const cancelFyLockError = await checkFYOpenForDate(existing.rows[0].voucher_date, req.companyId);
+    if (cancelFyLockError) {
+      return res.status(403).json({ success: false, message: cancelFyLockError });
     }
 
     const result = await query(`

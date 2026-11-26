@@ -173,6 +173,11 @@ router.post('/', upload.single('receipt_file'), validate(schemas.createExpense),
       return res.status(400).json({ success: false, message: 'Amount must be a positive number' });
     }
 
+    const fyLockError = await checkFYOpenForDate(expense_date, req.companyId);
+    if (fyLockError) {
+      return res.status(403).json({ success: false, message: fyLockError });
+    }
+
     const parsedVendorId = vendor_id && !isNaN(parseInt(vendor_id)) && parseInt(vendor_id) > 0 ? parseInt(vendor_id) : null;
     const parsedReceiptNo = receipt_number ? String(receipt_number).trim() : null;
     const parsedNotes = notes ? String(notes).trim() : null;
@@ -219,6 +224,13 @@ router.put('/:id', upload.single('receipt_file'), async (req, res) => {
     const parsedAmount = parseFloat(amount);
     const parsedReceiptNo = receipt_number ? String(receipt_number).trim() : null;
     const parsedNotes = notes ? String(notes).trim() : null;
+
+    if (expense_date) {
+      const fyLockError = await checkFYOpenForDate(expense_date, req.companyId);
+      if (fyLockError) {
+        return res.status(403).json({ success: false, message: fyLockError });
+      }
+    }
 
     let updateQuery, params;
     if (receipt_url) {

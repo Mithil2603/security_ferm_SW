@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { getApiBaseUrl } from '../utils/apiUrl';
+import FinancialYearSelector, { getCurrentFYLabel, fyBounds } from '../components/FinancialYearSelector';
 import { useAuth } from '../context/AuthContext';
 import { Wallet, TrendingUp, TrendingDown, Download, Printer, Calendar, RefreshCw, ChevronDown, ChevronUp, ArrowUpRight, ArrowDownRight, FileText, Users, Receipt, IndianRupee, Building2, BarChart3, Minus, ShieldAlert } from 'lucide-react';
 import api from '../services/api';
@@ -117,10 +119,34 @@ export default function PLAccount() {
   const canView = user?.role === 'admin' || userPerms.includes('*') || userPerms.includes('view_pl_account');
 
   const now = new Date();
-  const fyStart = now.getMonth() >= 3 ? `${now.getFullYear()}-04-01` : `${now.getFullYear() - 1}-04-01`;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialFY = searchParams.get('fy') || getCurrentFYLabel();
+  const [fy, setFy] = useState(initialFY);
+  const fyStart = fyBounds(initialFY).start_date;
+  const handleFYChange = (meta) => {
+    if (!meta?.label) return;
+    setFy(meta.label);
+    const today = new Date().toISOString().split('T')[0];
+    setDateRange({
+      from_date: meta.start_date,
+      to_date: meta.label === getCurrentFYLabel() && meta.end_date > today ? today : meta.end_date,
+    });
+    setSearchParams({ fy: meta.label });
+  };
+  const pdfExportUrl = () => {
+    const token = localStorage.getItem('token') || sessionStorage.getItem('token');
+    const params = new URLSearchParams({
+      fy,
+      from_date: dateRange.from_date,
+      to_date: dateRange.to_date,
+      format: 'pdf',
+      ...(token ? { token } : {}),
+    });
+    return `${getApiBaseUrl()}/pl-account/export?${params.toString()}`;
+  };
   const [dateRange, setDateRange] = useState({
     from_date: fyStart,
-    to_date: now.toISOString().split('T')[0]
+    to_date: initialFY === getCurrentFYLabel() ? now.toISOString().split('T')[0] : fyBounds(initialFY).end_date
   });
 
   const fetchData = async () => {
@@ -264,6 +290,7 @@ export default function PLAccount() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <FinancialYearSelector value={fy} onChange={handleFYChange} />
           <input type="date" value={dateRange.from_date}
             onChange={e => setDateRange(p => ({ ...p, from_date: e.target.value }))}
             className="px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-teal-500" />
@@ -279,6 +306,10 @@ export default function PLAccount() {
             className="px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors flex items-center gap-1.5">
             <Download className="w-3.5 h-3.5" /> Excel
           </button>
+          <a href={pdfExportUrl()}
+            className="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 no-underline">
+            <Download className="w-3.5 h-3.5" /> PDF
+          </a>
           <button onClick={handlePrint}
             className="px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors flex items-center gap-1.5">
             <Printer className="w-3.5 h-3.5" /> Print

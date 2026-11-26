@@ -3,6 +3,7 @@ import { LogOut, Bell, AlertTriangle, XCircle, Info, ChevronRight, Menu, Buildin
 import { useNavigate, Link } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import api from '../../services/api';
+import GlobalSearch from './GlobalSearch';
 
 const severityConfig = {
   critical: { bg: 'bg-red-50',    border: 'border-red-200',   icon: XCircle,       iconColor: 'text-red-500',    badge: 'bg-red-500' },
@@ -190,7 +191,12 @@ export default function Topbar({ sidebarOpen, setSidebarOpen, setMobileMenuOpen 
         )}
       </div>
 
-      <div className="flex items-center space-x-4 md:space-x-6">
+      {/* Center: Global Search & Command Bar */}
+      <div className="flex-1 flex justify-center px-2 md:px-4 min-w-0">
+        <GlobalSearch />
+      </div>
+
+      <div className="flex items-center space-x-4 md:space-x-6 shrink-0">
         {/* Alert Bell */}
         <div className="relative" ref={dropdownRef}>
           <button

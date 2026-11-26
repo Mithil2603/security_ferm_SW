@@ -6,6 +6,10 @@ const { authMiddleware, requirePermission, requireCompanyContext } = require('..
 const { saveStatement } = require('../utils/statementSaver');
 const { logError } = require('../utils/errorLogger');
 const ledgerTotalsUtil = require('../utils/ledgerTotals');
+const { resolveFYRange, getFYForDate, toYMD } = require('../utils/financialYear');
+const { getCompanyProfile } = require('../utils/companyProfile');
+const { generateTallyStylePDF } = require('../utils/tallyReportPdf');
+const { sendExcel } = require('../utils/tableExport');
 
 router.use(authMiddleware);
 router.use(requireCompanyContext);
@@ -16,7 +20,8 @@ router.use(requirePermission('view_pl_account'));
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/', async (req, res) => {
   try {
-    const { from_date, to_date, compare } = req.query;
+    const { from_date, to_date, compare, fy } = req.query;
+    const resolved = fy ? resolveFYRange({ fy, from_date, to_date }) : null;
 
     // Default: Indian Financial Year (April 1 → today)
     const now = new Date();
@@ -24,8 +29,9 @@ router.get('/', async (req, res) => {
       ? `${now.getFullYear()}-04-01`
       : `${now.getFullYear() - 1}-04-01`;
 
-    const fromDate = from_date || fyStart;
-    const toDate = to_date || now.toISOString().split('T')[0];
+    const fromDate = from_date || resolved?.fromDate || fyStart;
+    const toDate = to_date || resolved?.toDate || toYMD(now);
+
 
     const currentPeriod = await buildPeriodData(fromDate, toDate, req.companyId);
 
@@ -38,7 +44,7 @@ router.get('/', async (req, res) => {
     }
 
     // Monthly trend for 12 months of the year containing fromDate
-    const trendYear = parseInt(fromDate.substring(0, 4));
+    const trendYear = getFYForDate(fromDate).startYear;
     const monthlyTrend = await buildMonthlyTrend(trendYear, trendYear + 1, req.companyId);
 
     res.json({
@@ -61,14 +67,16 @@ router.get('/', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 router.post('/generate', async (req, res) => {
   try {
-    const { from_date, to_date } = req.body;
+    const { from_date, to_date, fy } = req.body;
+    const resolved = fy ? resolveFYRange({ fy, from_date, to_date }) : null;
     const now = new Date();
     const fyStart = now.getMonth() >= 3
       ? `${now.getFullYear()}-04-01`
       : `${now.getFullYear() - 1}-04-01`;
 
-    const fromDate = from_date || fyStart;
-    const toDate = to_date || now.toISOString().split('T')[0];
+    const fromDate = from_date || resolved?.fromDate || fyStart;
+    const toDate = to_date || resolved?.toDate || toYMD(now);
+
 
     const periodData = await buildPeriodData(fromDate, toDate, req.companyId);
 
@@ -99,6 +107,77 @@ router.post('/generate', async (req, res) => {
     logError(error, typeof req !== 'undefined' ? req : {}, { feature: 'pl-account' });
     logger.error('P&L generate error:', error);
     res.status(500).json({ success: false, message: 'Failed to generate P&L statement' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/pl-account/export — Tally-style PDF / Excel P&L Account export
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/export', async (req, res) => {
+  try {
+    const { from_date, to_date, fy } = req.query;
+    const format = (req.query.format || 'pdf').toLowerCase();
+    const resolved = fy ? resolveFYRange({ fy, from_date, to_date }) : null;
+    const now = new Date();
+    const fyStart = now.getMonth() >= 3 ? `${now.getFullYear()}-04-01` : `${now.getFullYear() - 1}-04-01`;
+    const fromDate = from_date || resolved?.fromDate || fyStart;
+    const toDate = to_date || resolved?.toDate || toYMD(now);
+
+    const cp = await buildPeriodData(fromDate, toDate, req.companyId);
+    const companyProfile = await getCompanyProfile(req.companyId);
+
+    const rows = [
+      { type: 'group', indent: 0, values: { particulars: 'INCOME', amount: cp.income.total } },
+      ...(cp.income.by_client || []).map((c) => ({ type: 'detail', indent: 1, values: { particulars: c.name, amount: c.collected } })),
+      ...(cp.income.ledgers || []).map((l) => ({ type: 'detail', indent: 1, values: { particulars: `${l.name} (${l.group_name})`, amount: l.amount } })),
+
+      { type: 'group', indent: 0, values: { particulars: 'LESS: DIRECT EXPENSES / COST OF SERVICES', amount: cp.cost_of_services.total } },
+      { type: 'detail', indent: 1, values: { particulars: `Payroll Gross (${cp.cost_of_services.employee_count || 0} employees)`, amount: cp.cost_of_services.gross_payroll } },
+      ...(cp.cost_of_services.ledgers || []).map((l) => ({ type: 'detail', indent: 1, values: { particulars: `${l.name} (${l.group_name})`, amount: l.amount } })),
+
+      { type: 'total', indent: 0, values: { particulars: `GROSS PROFIT (${cp.gross_margin}%)`, amount: cp.gross_profit } },
+
+      { type: 'group', indent: 0, values: { particulars: 'LESS: INDIRECT / OPERATING EXPENSES', amount: cp.operating_expenses.total } },
+      ...(cp.operating_expenses.by_category || []).map((e) => ({ type: 'detail', indent: 1, values: { particulars: e.name, amount: e.amount } })),
+      ...(cp.operating_expenses.ledgers || []).map((l) => ({ type: 'detail', indent: 1, values: { particulars: `${l.name} (${l.group_name})`, amount: l.amount } })),
+
+      { type: 'total', indent: 0, values: { particulars: `NET PROFIT / (LOSS) (${cp.net_margin}%)`, amount: cp.net_profit } },
+    ];
+
+    const columns = [
+      { key: 'particulars', label: 'Particulars', width: 3.2, align: 'left' },
+      { key: 'amount', label: 'Amount (Rs.)', width: 1.3, align: 'right', money: true },
+    ];
+    const subtitle = `Period: ${formatDateShort(fromDate)} to ${formatDateShort(toDate)}`;
+    const tag = fy ? `FY-${fy}` : `${fromDate}-to-${toDate}`;
+
+    if (format === 'xlsx' || format === 'excel') {
+      return sendExcel(res, {
+        filename: `Profit-and-Loss-${tag}`,
+        title: 'Profit & Loss Account',
+        subtitleLines: [subtitle],
+        sections: [{
+          columns: columns.map((c) => ({ ...c, excelWidth: c.key === 'particulars' ? 44 : 18 })),
+          rows: rows.map((r) => r.values),
+        }],
+      });
+    }
+
+    const chunks = [];
+    generateTallyStylePDF(
+      { companyProfile, title: 'Profit & Loss Account', subtitle, columns, rows },
+      (c) => chunks.push(c),
+      () => {
+        const buf = Buffer.concat(chunks);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Length', buf.length);
+        res.setHeader('Content-Disposition', `attachment; filename="Profit-and-Loss-${tag}.pdf"`);
+        res.end(buf);
+      }
+    );
+  } catch (error) {
+    logError(error, typeof req !== 'undefined' ? req : {}, { feature: 'pl-account' });
+    if (!res.headersSent) res.status(500).json({ success: false, message: 'Failed to export P&L statement' });
   }
 });
 

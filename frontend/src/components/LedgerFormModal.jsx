@@ -7,16 +7,31 @@ import Select from './ui/Select';
 // Used by the Ledgers page and the "+ New Ledger" link in the voucher form.
 export default function LedgerFormModal({ isOpen, onClose, onSaved, ledger = null, groups: groupsProp = null }) {
   const [groups, setGroups] = useState(groupsProp || []);
-  const [form, setForm] = useState({ name: '', group_id: '', description: '' });
+  const [form, setForm] = useState({
+    name: '',
+    group_id: '',
+    description: '',
+    opening_balance: '',
+    opening_balance_side: 'Dr',
+  });
+  const [sideTouched, setSideTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
     setError('');
+    setSideTouched(Boolean(ledger?.opening_balance_side));
+    const defaultSide = ['expense', 'asset'].includes(ledger?.nature) ? 'Dr' : 'Cr';
     setForm(ledger
-      ? { name: ledger.name || '', group_id: String(ledger.group_id || ''), description: ledger.description || '' }
-      : { name: '', group_id: '', description: '' });
+      ? {
+          name: ledger.name || '',
+          group_id: String(ledger.group_id || ''),
+          description: ledger.description || '',
+          opening_balance: ledger.opening_balance ? String(ledger.opening_balance) : '',
+          opening_balance_side: ledger.opening_balance_side || defaultSide,
+        }
+      : { name: '', group_id: '', description: '', opening_balance: '', opening_balance_side: 'Dr' });
     if (groupsProp) setGroups(groupsProp);
     else api.get('/ledger-accounts/groups').then(r => { if (r.success) setGroups(r.data || []); }).catch(() => {});
   }, [isOpen, ledger, groupsProp]);
@@ -26,11 +41,28 @@ export default function LedgerFormModal({ isOpen, onClose, onSaved, ledger = nul
   const natureLabel = { expense: 'Expense', income: 'Income', asset: 'Asset', liability: 'Liability', capital: 'Capital' };
   const selected = groups.find(g => String(g.id) === String(form.group_id));
 
+  const handleGroupChange = (val) => {
+    const grp = groups.find(g => String(g.id) === String(val));
+    const naturalSide = grp && ['expense', 'asset'].includes(grp.nature) ? 'Dr' : 'Cr';
+    setForm(f => ({
+      ...f,
+      group_id: val,
+      opening_balance_side: sideTouched || !grp ? f.opening_balance_side : naturalSide,
+    }));
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true); setError('');
     try {
-      const body = { name: form.name.trim(), group_id: parseInt(form.group_id), description: form.description };
+      const ob = parseFloat(form.opening_balance) || 0;
+      const body = {
+        name: form.name.trim(),
+        group_id: parseInt(form.group_id),
+        description: form.description,
+        opening_balance: Math.max(0, ob),
+        opening_balance_side: form.opening_balance_side || (selected && ['expense', 'asset'].includes(selected.nature) ? 'Dr' : 'Cr'),
+      };
       const res = ledger
         ? await api.put(`/ledger-accounts/${ledger.id}`, body)
         : await api.post('/ledger-accounts', body);
@@ -69,7 +101,7 @@ export default function LedgerFormModal({ isOpen, onClose, onSaved, ledger = nul
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Under Group *</label>
-            <Select required value={form.group_id} onChange={e => setForm(f => ({ ...f, group_id: e.target.value }))}
+            <Select required value={form.group_id} onChange={e => handleGroupChange(e.target.value)}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
               <option value="">— Select group —</option>
               {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
@@ -79,6 +111,21 @@ export default function LedgerFormModal({ isOpen, onClose, onSaved, ledger = nul
                 {natureLabel[selected.nature]} · shows in {selected.report === 'pl' ? 'P&L Account' : 'Balance Sheet'}
               </p>
             )}
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Opening Balance (Optional)</label>
+            <div className="flex gap-2">
+              <input type="number" step="0.01" min="0" value={form.opening_balance}
+                onChange={e => setForm(f => ({ ...f, opening_balance: e.target.value }))}
+                placeholder="0.00"
+                className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500" />
+              <Select value={form.opening_balance_side}
+                onChange={e => { setSideTouched(true); setForm(f => ({ ...f, opening_balance_side: e.target.value })); }}
+                className="w-24 px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+                <option value="Dr">Dr</option>
+                <option value="Cr">Cr</option>
+              </Select>
+            </div>
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Description (optional)</label>

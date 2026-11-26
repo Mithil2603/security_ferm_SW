@@ -6,6 +6,7 @@ const logger = require('../utils/logger');
 const { logError } = require('../utils/errorLogger');
 const { ensureLinkedLedgers, linkedEntries } = require('../utils/ledgerSources');
 const { getCompanyProfile } = require('../utils/companyProfile');
+const { toDrCrSigned } = require('../utils/financialYear');
 
 router.use(authMiddleware);
 router.use(requireCompanyContext);
@@ -205,7 +206,10 @@ router.get('/', async (req, res) => {
         phone: c.phone || '',
         email: c.email || '',
         gst_number: c.gst_number || c.gstin || '',
-        account_type: 'Sundry Debtors (Client)'
+        account_type: 'Sundry Debtors (Client)',
+        opening_balance: parseFloat(c.opening_balance) || 0,
+        opening_balance_side: c.opening_balance_side || 'Dr',
+        opening_balance_date: c.opening_balance_date || null
       };
     } else if (party_type === 'vendor') {
       const vRes = await query(`SELECT * FROM vendors WHERE id = $1 AND company_id = $2`, [party_id, companyId]);
@@ -218,7 +222,10 @@ router.get('/', async (req, res) => {
         city: '',
         phone: '',
         email: '',
-        account_type: 'Sundry Creditors (Vendor / Supplier)'
+        account_type: 'Sundry Creditors (Vendor / Supplier)',
+        opening_balance: parseFloat(v.opening_balance) || 0,
+        opening_balance_side: v.opening_balance_side || 'Cr',
+        opening_balance_date: v.opening_balance_date || null
       };
     } else if (party_type === 'bank_account') {
       const bRes = await query(`SELECT * FROM bank_accounts WHERE id = $1 AND company_id = $2`, [party_id, companyId]);
@@ -232,7 +239,9 @@ router.get('/', async (req, res) => {
         ifsc_code: b.ifsc_code,
         branch: b.branch,
         account_type: b.account_type === 'cash' ? 'Cash Account' : 'Bank Account',
-        opening_balance: parseFloat(b.opening_balance) || 0
+        opening_balance: parseFloat(b.opening_balance) || 0,
+        opening_balance_side: 'Dr',
+        opening_balance_date: b.opening_balance_date || null
       };
     } else if (party_type === 'ledger') {
       const lRes = await query(`
@@ -249,7 +258,10 @@ router.get('/', async (req, res) => {
         address: l.description || '',
         account_type: l.group_name,
         source_type: l.source_type || null,
-        source_key: l.source_key || null
+        source_key: l.source_key || null,
+        opening_balance: parseFloat(l.opening_balance) || 0,
+        opening_balance_side: l.opening_balance_side || (['expense', 'asset'].includes(l.nature) ? 'Dr' : 'Cr'),
+        opening_balance_date: l.opening_balance_date || null
       };
     }
 
@@ -607,8 +619,15 @@ router.get('/', async (req, res) => {
 
     // 4. Pre-Period Opening Balance Calculation
     let initialBalance = 0;
-    if (party_type === 'bank_account' && party.opening_balance) {
-      initialBalance = party.opening_balance;
+    if (party.opening_balance) {
+      const obDateStr = toDateString(party.opening_balance_date);
+      const targetToStr = toDateString(to_date);
+      if (!obDateStr || !targetToStr || obDateStr <= targetToStr) {
+        const defaultSide = party_type === 'vendor'
+          ? 'Cr'
+          : (party_type === 'ledger' && ['income', 'liability', 'capital'].includes(party.nature) ? 'Cr' : 'Dr');
+        initialBalance = toDrCrSigned(party.opening_balance, party.opening_balance_side, defaultSide);
+      }
     }
 
     let prePeriodDebit = 0;

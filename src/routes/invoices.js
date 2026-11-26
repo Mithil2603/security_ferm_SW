@@ -13,6 +13,7 @@ const { getCompanyProfile } = require("../utils/companyProfile");
 const {
   recordClientReceipt,
 } = require("../services/payments/paymentTransactionService");
+const { checkFYOpenForDate } = require("../utils/financialYear");
 
 router.use(authMiddleware);
 router.use(requireCompanyContext);
@@ -712,6 +713,11 @@ router.post("/", validate(schemas.createInvoice), async (req, res) => {
     }
 
     const inv_date = invoice_date || new Date().toISOString().split("T")[0];
+
+    const fyLockError = await checkFYOpenForDate(inv_date, req.companyId);
+    if (fyLockError) {
+      return res.status(403).json({ success: false, message: fyLockError });
+    }
 
     // Manual Invoice Numbering: do not auto-increment if specified
     let invoice_number;
@@ -1466,6 +1472,12 @@ router.post("/event", async (req, res) => {
       : applyRoundOff(total_amount, roundOffEnabled);
 
     const inv_date = invoice_date || new Date().toISOString().split("T")[0];
+
+    const eventFyLockError = await checkFYOpenForDate(inv_date, req.companyId);
+    if (eventFyLockError) {
+      return res.status(403).json({ success: false, message: eventFyLockError });
+    }
+
     const b_start = billing_period_start || event_date || inv_date;
     const b_end = billing_period_end || event_date || inv_date;
     const dueDays = parseInt(process.env.INVOICE_DUE_DAYS) || 30;
@@ -1659,6 +1671,14 @@ router.put("/:id", async (req, res) => {
         .json({ success: false, message: "Invoice not found" });
     }
     const invoice = invoiceCheck.rows[0];
+
+    const effectiveInvDate = invoice_date || invoice.invoice_date;
+    const fyLockError =
+      (await checkFYOpenForDate(invoice.invoice_date, req.companyId)) ||
+      (await checkFYOpenForDate(effectiveInvDate, req.companyId));
+    if (fyLockError) {
+      return res.status(403).json({ success: false, message: fyLockError });
+    }
 
     // Process bill_items if provided
     let parsedBillItems = undefined;
@@ -1941,6 +1961,11 @@ router.post("/:id/cancel", async (req, res) => {
         message: "Invoice is already cancelled",
         data: inv,
       });
+    }
+
+    const cancelFyLockError = await checkFYOpenForDate(inv.invoice_date, req.companyId);
+    if (cancelFyLockError) {
+      return res.status(403).json({ success: false, message: cancelFyLockError });
     }
 
     const result = await query(

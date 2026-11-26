@@ -1,6 +1,13 @@
+
+
+
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { BarChart3, Download, RefreshCw, Calendar, GitCompare } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+
+import { BarChart3, Download, RefreshCw, Calendar, GitCompare, Printer } from 'lucide-react';
+import { getApiBaseUrl } from '../utils/apiUrl';
+import FinancialYearSelector, { getCurrentFYLabel, fyBounds } from '../components/FinancialYearSelector';
 
 import api from '../services/api';
 
@@ -10,7 +17,27 @@ export default function BalanceSheet() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [asOnDate, setAsOnDate] = useState(new Date().toISOString().split('T')[0]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialFY = searchParams.get('fy') || getCurrentFYLabel();
+  const [fy, setFy] = useState(initialFY);
+  const [asOnDate, setAsOnDate] = useState(() => {
+    const today = new Date().toISOString().split('T')[0];
+    return initialFY === getCurrentFYLabel() ? today : fyBounds(initialFY).end_date;
+  });
+
+  const handleFYChange = (meta) => {
+    if (!meta?.label) return;
+    setFy(meta.label);
+    const today = new Date().toISOString().split('T')[0];
+    setAsOnDate(meta.label === getCurrentFYLabel() && meta.end_date > today ? today : meta.end_date);
+    setSearchParams({ fy: meta.label });
+  };
+
+  const exportUrl = (format) => {
+    const tok = token || localStorage.getItem('token') || sessionStorage.getItem('token');
+    const params = new URLSearchParams({ as_on_date: asOnDate, fy, format, ...(tok ? { token: tok } : {}) });
+    return `${getApiBaseUrl()}/balance-sheet/export?${params.toString()}`;
+  };
   const [compare, setCompare] = useState(false);
 
 
@@ -62,6 +89,7 @@ export default function BalanceSheet() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <FinancialYearSelector value={fy} onChange={handleFYChange} />
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Calendar size={16} color="#64748b" />
             <span style={{ fontSize: '13px', color: '#64748b' }}>As on:</span>
@@ -83,6 +111,15 @@ export default function BalanceSheet() {
             className="px-4 py-2 rounded-lg border-none cursor-pointer bg-teal-600 hover:bg-teal-700 text-white font-semibold flex items-center gap-2 transition-colors text-sm"
           >
             <Download size={14} /> Archive
+          </button>
+          <a href={exportUrl('xlsx')} className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5 text-sm no-underline">
+            <Download size={14} /> Excel
+          </a>
+          <a href={exportUrl('pdf')} className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-semibold flex items-center gap-1.5 text-sm no-underline">
+            <Download size={14} /> PDF
+          </a>
+          <button type="button" onClick={() => window.print()} className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-1.5 text-sm cursor-pointer">
+            <Printer size={14} /> Print
           </button>
         </div>
       </div>

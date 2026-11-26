@@ -79,14 +79,14 @@ function generateTallyStylePDF({ companyProfile, title, subtitle, columns, rows,
 
     if (groupHeader) {
       const restWidth = pageWidth - colWidths[0];
-      doc.font('Helvetica-Bold').fontSize(8);
+      doc.font('Helvetica-Bold').fontSize(columns.length > 4 ? 7 : 8);
       doc.text(groupHeader, startX + colWidths[0], y + 3, { width: restWidth, align: 'center', lineBreak: false });
       y += h;
       doc.moveTo(startX, y).lineTo(startX + pageWidth, y).stroke();
     }
 
     let x = startX;
-    doc.font('Helvetica-Bold').fontSize(8);
+    doc.font('Helvetica-Bold').fontSize(columns.length > 4 ? 7 : 8);
     columns.forEach((c, i) => {
       doc.text(truncateToWidth(c.label, colWidths[i] - 4), x + 2, y + 3, { width: colWidths[i] - 4, align: c.align || 'left', lineBreak: false });
       x += colWidths[i];
@@ -99,7 +99,7 @@ function generateTallyStylePDF({ companyProfile, title, subtitle, columns, rows,
   function drawRow(y, row) {
     const rowH = 15;
     const indent = (row.indent || 0) * 10;
-    doc.font(row.bold ? 'Helvetica-Bold' : (row.italic ? 'Helvetica-Oblique' : 'Helvetica')).fontSize(8.5).fillColor('#000');
+    doc.font(row.bold ? 'Helvetica-Bold' : (row.italic ? 'Helvetica-Oblique' : 'Helvetica')).fontSize(columns.length > 4 ? 7.5 : 8.5).fillColor('#000');
     let x = startX;
     columns.forEach((c, i) => {
       const val = row.values[c.key];

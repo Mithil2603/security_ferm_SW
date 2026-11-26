@@ -211,6 +211,8 @@ app.use("/api/tax", require("./routes/tax"));
 app.use("/api/pf-gratuity", require("./routes/pf-gratuity"));
 app.use("/api/gst", require("./routes/gst-compliance"));
 app.use("/api/financial-reports", require("./routes/financial-reports"));
+app.use("/api/financial-years", require("./routes/financial-years"));
+app.use("/api/search", require("./routes/search"));
 app.use("/api/workflows", require("./routes/workflows"));
 app.use("/api/backups", require("./routes/backups"));
 app.use("/api/audit-logs", require("./routes/audit-logs"));

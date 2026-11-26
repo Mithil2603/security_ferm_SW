@@ -6,6 +6,10 @@ const { authMiddleware, requirePermission, requireCompanyContext } = require('..
 const { saveStatement } = require('../utils/statementSaver');
 const { logError } = require('../utils/errorLogger');
 const ledgerTotalsUtil = require('../utils/ledgerTotals');
+const { resolveFYRange, getCurrentFY, toYMD } = require('../utils/financialYear');
+const { getCompanyProfile } = require('../utils/companyProfile');
+const { generateTallyStylePDF } = require('../utils/tallyReportPdf');
+const { sendExcel } = require('../utils/tableExport');
 
 router.use(authMiddleware);
 router.use(requireCompanyContext);
@@ -16,8 +20,11 @@ router.use(requirePermission('view_balance_sheet', 'manage_payroll', 'view_repor
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/', async (req, res) => {
   try {
-    const { as_on_date, compare } = req.query;
-    const asOnDate = as_on_date || new Date().toISOString().split('T')[0];
+    const { as_on_date, compare, fy } = req.query;
+    const today = toYMD(new Date());
+    const resolved = fy ? resolveFYRange({ fy, as_on_date }) : null;
+    const asOnDate = as_on_date || (resolved ? (fy === getCurrentFY().label && resolved.toDate > today ? today : resolved.toDate) : today);
+
 
     const currentData = await buildBalanceSheet(asOnDate, req.companyId);
 
@@ -49,7 +56,8 @@ router.get('/', async (req, res) => {
 router.post('/generate', async (req, res) => {
   try {
     const { as_on_date } = req.body;
-    const asOnDate = as_on_date || new Date().toISOString().split('T')[0];
+    const asOnDate = as_on_date || toYMD(new Date());
+
 
     const data = await buildBalanceSheet(asOnDate, req.companyId);
 
@@ -78,6 +86,102 @@ router.post('/generate', async (req, res) => {
   } catch (error) {
     logError(error, req, { feature: 'balance-sheet' });
     res.status(500).json({ success: false, message: 'Failed to generate balance sheet' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/balance-sheet/export — Export Tally-style PDF or Excel Balance Sheet
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/export', async (req, res) => {
+  try {
+    const { as_on_date, fy } = req.query;
+    const format = (req.query.format || 'pdf').toLowerCase();
+    const today = toYMD(new Date());
+    const resolved = fy ? resolveFYRange({ fy, as_on_date }) : null;
+    const asOnDate = as_on_date || (resolved ? (fy === getCurrentFY().label && resolved.toDate > today ? today : resolved.toDate) : today);
+
+    const bs = await buildBalanceSheet(asOnDate, req.companyId);
+    const companyProfile = await getCompanyProfile(req.companyId);
+
+    const rows = [
+      { type: 'group', indent: 0, values: { side: 'ASSETS', particulars: '', amount: '' } },
+      { type: 'group', indent: 0, values: { side: '', particulars: bs.assets.cash_and_bank.label, amount: bs.assets.cash_and_bank.total } },
+      ...(bs.assets.cash_and_bank.cash_accounts || []).map((a) => ({ type: 'detail', indent: 1, values: { side: '', particulars: `${a.account_name} (Cash)`, amount: a.balance } })),
+      ...(bs.assets.cash_and_bank.bank_accounts || []).map((a) => ({ type: 'detail', indent: 1, values: { side: '', particulars: a.account_name, amount: a.balance } })),
+      { type: 'group', indent: 0, values: { side: '', particulars: bs.assets.accounts_receivable.label, amount: bs.assets.accounts_receivable.total } },
+      ...(bs.assets.accounts_receivable.details || []).map((r) => ({ type: 'detail', indent: 1, values: { side: '', particulars: r.client_name, amount: r.amount_due } })),
+      { type: 'group', indent: 0, values: { side: '', particulars: bs.assets.advances.label, amount: bs.assets.advances.total } },
+      { type: 'detail', indent: 1, values: { side: '', particulars: 'Salary Advances', amount: bs.assets.advances.salary_advances } },
+    ];
+    if ((bs.assets.ledger_assets?.details || []).length > 0) {
+      rows.push({ type: 'group', indent: 0, values: { side: '', particulars: bs.assets.ledger_assets.label, amount: bs.assets.ledger_assets.total } });
+      bs.assets.ledger_assets.details.forEach((l) => {
+        rows.push({ type: 'detail', indent: 1, values: { side: '', particulars: `${l.name} (${l.group_name})`, amount: l.amount } });
+      });
+    }
+    rows.push({ type: 'total', indent: 0, values: { side: 'TOTAL ASSETS', particulars: '', amount: bs.totals.total_assets } });
+
+    rows.push({ type: 'group', indent: 0, values: { side: 'LIABILITIES & EQUITY', particulars: '', amount: '' } });
+    rows.push({ type: 'group', indent: 0, values: { side: '', particulars: bs.liabilities.current_liabilities.label, amount: bs.liabilities.current_liabilities.total } });
+    [
+      ['Salary Payable', bs.liabilities.current_liabilities.salary_payable],
+      ['PF Payable', bs.liabilities.current_liabilities.pf_payable],
+      ['ESI Payable', bs.liabilities.current_liabilities.esi_payable],
+      ['TDS Payable', bs.liabilities.current_liabilities.tds_payable],
+      ['GST Payable', bs.liabilities.current_liabilities.gst_payable],
+      ['Expense Payable', bs.liabilities.current_liabilities.expense_payable],
+      ['Credit Notes', bs.liabilities.current_liabilities.credit_notes],
+    ].filter(([, v]) => Number(v) !== 0).forEach(([lbl, v]) => {
+      rows.push({ type: 'detail', indent: 1, values: { side: '', particulars: lbl, amount: v } });
+    });
+    if ((bs.liabilities.ledger_liabilities?.details || []).length > 0) {
+      rows.push({ type: 'group', indent: 0, values: { side: '', particulars: bs.liabilities.ledger_liabilities.label, amount: bs.liabilities.ledger_liabilities.total } });
+      bs.liabilities.ledger_liabilities.details.forEach((l) => {
+        rows.push({ type: 'detail', indent: 1, values: { side: '', particulars: `${l.name} (${l.group_name})`, amount: l.amount } });
+      });
+    }
+    rows.push({ type: 'group', indent: 0, values: { side: '', particulars: bs.liabilities.capital_account.label, amount: bs.liabilities.capital_account.total } });
+    (bs.liabilities.capital_account.capital_ledgers || []).forEach((l) => {
+      rows.push({ type: 'detail', indent: 1, values: { side: '', particulars: l.name, amount: l.amount } });
+    });
+    rows.push({ type: 'detail', indent: 1, values: { side: '', particulars: 'Net Profit (Current FY)', amount: bs.liabilities.capital_account.net_profit } });
+    rows.push({ type: 'detail', indent: 1, values: { side: '', particulars: 'Retained Earnings', amount: bs.liabilities.capital_account.retained_earnings } });
+    rows.push({ type: 'total', indent: 0, values: { side: 'TOTAL LIABILITIES & EQUITY', particulars: '', amount: bs.totals.total_liabilities } });
+
+    const columns = [
+      { key: 'side', label: 'Section', width: 1.5, align: 'left' },
+      { key: 'particulars', label: 'Particulars', width: 3, align: 'left' },
+      { key: 'amount', label: 'Amount (Rs.)', width: 1.3, align: 'right', money: true },
+    ];
+    const subtitle = `As on ${formatDateShort(asOnDate)} (FY ${bs.financial_year.start} to ${bs.financial_year.end})`;
+
+    if (format === 'xlsx' || format === 'excel') {
+      return sendExcel(res, {
+        filename: `Balance-Sheet-${asOnDate}`,
+        title: 'Balance Sheet',
+        subtitleLines: [subtitle],
+        sections: [{
+          columns: columns.map((c) => ({ ...c, excelWidth: c.key === 'particulars' ? 38 : 20 })),
+          rows: rows.map((r) => ({ ...r.values, side: r.values.side || '' })),
+        }],
+      });
+    }
+
+    const chunks = [];
+    generateTallyStylePDF(
+      { companyProfile, title: 'Balance Sheet', subtitle, columns, rows },
+      (c) => chunks.push(c),
+      () => {
+        const buf = Buffer.concat(chunks);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Length', buf.length);
+        res.setHeader('Content-Disposition', `attachment; filename="Balance-Sheet-${asOnDate}.pdf"`);
+        res.end(buf);
+      }
+    );
+  } catch (error) {
+    logError(error, req, { feature: 'balance-sheet' });
+    if (!res.headersSent) res.status(500).json({ success: false, message: 'Failed to export balance sheet' });
   }
 });
 
@@ -147,7 +251,7 @@ async function buildBalanceSheet(asOnDate, companyId) {
   const totalAdvances = advances.rows[0]?.total || 0;
 
   // 3b. Custom ledgers (posted vouchers up to the as-on date)
-  const bsLedgers = await ledgerTotalsUtil.ledgerTotals({ to: asOnDate, companyId });
+  const bsLedgers = await ledgerTotalsUtil.ledgerTotals({ to: asOnDate, companyId, includeOpening: true });
   const assetLedgers = bsLedgers.filter(r => r.nature === 'asset');
   const liabilityLedgers = bsLedgers.filter(r => r.nature === 'liability');
   const capitalLedgers = bsLedgers.filter(r => r.nature === 'capital');

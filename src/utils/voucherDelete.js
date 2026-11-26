@@ -4,6 +4,7 @@
 // invoice/bill it settled would stay marked paid with no money behind it) or
 // has been bank-reconciled (undo the reconciliation first).
 const { query } = require('../database/connection');
+const { checkFYOpenForDate } = require('./financialYear');
 
 const PAYMENT_KIND = {
   client_receipt: 'client receipt',
@@ -17,6 +18,11 @@ async function deleteVoucher(id, companyId) {
   const existing = await query('SELECT * FROM vouchers WHERE id = $1 AND company_id = $2', [id, companyId]);
   if (existing.rows.length === 0) return { ok: false, status: 404, message: 'Voucher not found' };
   const voucher = existing.rows[0];
+
+  const fyLockMessage = await checkFYOpenForDate(voucher.voucher_date, companyId);
+  if (fyLockMessage) {
+    return { ok: false, status: 403, message: fyLockMessage };
+  }
 
   const linkedPayment = await query(
     'SELECT transaction_type FROM payment_transactions WHERE voucher_id = $1 LIMIT 1',

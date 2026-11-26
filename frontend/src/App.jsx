@@ -42,6 +42,7 @@ import TaxCalculator from './pages/TaxCalculator';
 import PFGratuity from './pages/PFGratuity';
 import GSTCompliance from './pages/GSTCompliance';
 import FinancialReports from './pages/FinancialReports';
+import FinancialYearReports from './pages/FinancialYearReports';
 import Workflows from './pages/Workflows';
 import DeveloperConsole from './pages/DeveloperConsole';
 import AuditLogs from './pages/AuditLogs';
@@ -347,6 +348,7 @@ function App() {
             <Route path="/pf-gratuity" element={<ProtectedRoute permission="manage_payroll"><PFGratuity /></ProtectedRoute>} />
             <Route path="/gst-compliance" element={<ProtectedRoute permission="manage_payroll"><GSTCompliance /></ProtectedRoute>} />
             <Route path="/financial-reports" element={<ProtectedRoute permission="view_reports"><FinancialReports /></ProtectedRoute>} />
+            <Route path="/fy-reports" element={<ProtectedRoute permission={['view_reports', 'view_balance_sheet', 'view_pl_account']}><FinancialYearReports /></ProtectedRoute>} />
             <Route path="/workflows" element={<ProtectedRoute role="admin"><Workflows /></ProtectedRoute>} />
             <Route path="/statements" element={<ProtectedRoute permission="view_reports"><StatementArchive /></ProtectedRoute>} />
             <Route path="/pl-account" element={<ProtectedRoute permission="view_pl_account"><PLAccount /></ProtectedRoute>} />

@@ -26,6 +26,14 @@ const gstService = require('../gst/gstComplianceService');
 const { getNextVoucherNumber } = require('../../utils/voucherNumbering');
 const { saveStatement } = require('../../utils/statementSaver');
 const logger = require('../../utils/logger');
+const { checkFYOpenForDate } = require('../../utils/financialYear');
+
+// Throws (rather than returning a message) since every function here is a
+// service call whose errors are already caught and surfaced by its route.
+async function assertFYOpenOrThrow(dateVal, companyId) {
+  const msg = await checkFYOpenForDate(dateVal, companyId);
+  if (msg) throw new Error(msg);
+}
 
 function todayStr() {
   return new Date().toISOString().split('T')[0];
@@ -269,6 +277,7 @@ async function recordClientReceipt(params, userId, companyId) {
   }
 
   const payDate = payment_date || todayStr();
+  await assertFYOpenOrThrow(payDate, companyId);
   const resolvedBankAccountId = bank_account_id || await resolveDefaultBankAccountId(payment_method, companyId);
 
   // 1. payment_transactions
@@ -415,6 +424,7 @@ async function recordVendorPayment(params, userId, companyId) {
   if (isNaN(paymentAmount) || paymentAmount <= 0) throw new Error('Invalid payment amount');
 
   const payDate = payment_date || todayStr();
+  await assertFYOpenOrThrow(payDate, companyId);
   const resolvedBankAccountId = bank_account_id || await resolveDefaultBankAccountId(payment_method, companyId);
   const currentSettled = parseFloat(expense.amount_paid) || 0;
   const remainingBefore = parseFloat(expense.amount) - currentSettled;
@@ -527,6 +537,7 @@ async function recordSalaryPayment(params, userId, companyId) {
   } = params;
 
   const payDate = payment_date || todayStr();
+  await assertFYOpenOrThrow(payDate, companyId);
   let employeeId, employeeName, payrollId = null, netSalary;
   // A payroll run / salary slip already fixes the month it pays for; a direct
   // payment needs it from the user.
@@ -759,6 +770,9 @@ async function updateClientReceipt(paymentTransactionId, params, userId, company
   const notes = params.notes !== undefined ? params.notes : tx.notes;
   const attachUrl = params.attachment_url !== undefined ? params.attachment_url : tx.attachment_url;
 
+  await assertFYOpenOrThrow(tx.payment_date, companyId);
+  await assertFYOpenOrThrow(payDate, companyId);
+
   // 1. Update payment_transactions
   await query(
     `UPDATE payment_transactions SET
@@ -880,6 +894,9 @@ async function updateVendorPayment(paymentTransactionId, params, userId, company
   const notes = params.notes !== undefined ? params.notes : tx.notes;
   const attachUrl = params.attachment_url !== undefined ? params.attachment_url : tx.attachment_url;
 
+  await assertFYOpenOrThrow(tx.payment_date, companyId);
+  await assertFYOpenOrThrow(payDate, companyId);
+
   // 1. Update payment_transactions
   await query(
     `UPDATE payment_transactions SET
@@ -968,6 +985,9 @@ async function updateSalaryPayment(paymentTransactionId, params, userId, company
     salaryMonth = normalizeSalaryMonth(params.salary_month);
     if (!salaryMonth) throw new Error('Salary month must be in YYYY-MM format');
   }
+
+  await assertFYOpenOrThrow(tx.payment_date, companyId);
+  await assertFYOpenOrThrow(payDate, companyId);
 
   await query(
     `UPDATE payment_transactions SET

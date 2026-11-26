@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { FileText, Plus, Search, Download, CreditCard, Clock, X, Mail, Trash2, Zap, Edit, Shield, Users, CheckCircle2, AlertTriangle, Eye, XCircle } from 'lucide-react';
 import api from '../services/api';
 import { format } from 'date-fns';
@@ -79,8 +80,11 @@ export default function Invoices() {
   const [submitting, setSubmitting] = useState(false);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
+  const [clientFilter, setClientFilter] = useState(() => searchParams.get('client_id') || '');
+  const [pendingViewId, setPendingViewId] = useState(() => searchParams.get('view') || '');
+  const [debouncedSearch, setDebouncedSearch] = useState(() => searchParams.get('search') || '');
 
   const [attendanceSummary, setAttendanceSummary] = useState(null);
   const [fetchingAttendance, setFetchingAttendance] = useState(false);
@@ -229,7 +233,7 @@ export default function Invoices() {
   const fetchInvoices = async () => {
     try {
       setLoading(true);
-      const response = await api.get(`/invoices?search=${encodeURIComponent(debouncedSearch)}&page=${page}&limit=20`);
+      const response = await api.get(`/invoices?search=${encodeURIComponent(debouncedSearch)}${clientFilter ? `&client_id=${encodeURIComponent(clientFilter)}` : ''}&page=${page}&limit=20`);
       setInvoices(response.data || []);
       if (response.pagination) setPagination(response.pagination);
     } catch (err) {
@@ -267,11 +271,40 @@ export default function Invoices() {
     return () => clearTimeout(timer);
   }, [searchTerm]);
 
-  useEffect(() => { setPage(1); }, [debouncedSearch]);
+  useEffect(() => { setPage(1); }, [debouncedSearch, clientFilter]);
 
   useEffect(() => {
     fetchInvoices();
-  }, [page, debouncedSearch]);
+  }, [page, debouncedSearch, clientFilter]);
+
+  useEffect(() => {
+    const qSearch = searchParams.get('search') || '';
+    const qClient = searchParams.get('client_id') || '';
+    const qView = searchParams.get('view') || '';
+    const qAction = searchParams.get('action') || '';
+    if (searchParams.has('search')) {
+      setSearchTerm(qSearch);
+      setDebouncedSearch(qSearch);
+    }
+    setClientFilter(qClient);
+    if (qView) setPendingViewId(qView);
+    if (qAction === 'create') {
+      openCreateModal();
+      const next = new URLSearchParams(searchParams);
+      next.delete('action');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!pendingViewId || invoices.length === 0) return;
+    const match = invoices.find((inv) => String(inv.id) === String(pendingViewId));
+    if (match) {
+      setViewingInvoice(match);
+      setIsViewOpen(true);
+      setPendingViewId('');
+    }
+  }, [pendingViewId, invoices]);
 
   const fetchClients = async () => {
     try {
@@ -627,6 +660,23 @@ export default function Invoices() {
           />
         </div>
       </div>
+
+      {clientFilter && (
+        <div className="flex items-center">
+          <button
+            type="button"
+            onClick={() => {
+              setClientFilter('');
+              setSearchTerm('');
+              setDebouncedSearch('');
+              setSearchParams({});
+            }}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-3 py-1 rounded-full cursor-pointer hover:bg-teal-100"
+          >
+            Filtered by Client #{clientFilter} · Clear <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="overflow-x-auto">

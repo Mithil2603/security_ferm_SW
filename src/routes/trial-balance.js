@@ -18,15 +18,24 @@ const formatDateLong = (dateStr) => {
   } catch { return dateStr; }
 };
 
-// Flattens the grouped trial-balance into the generic row shape the shared
-// Tally-style renderer (PDF) and table export expect: a bold group row (with
-// the group's own Dr/Cr totals) followed by its indented detail rows.
-function toRows(groups) {
+function toRows(groups, isFull) {
   const rows = [];
+  const pickValues = (r) => (isFull
+    ? {
+        particulars: r.name,
+        opening_debit: r.opening_debit,
+        opening_credit: r.opening_credit,
+        period_debit: r.period_debit,
+        period_credit: r.period_credit,
+        debit: r.debit,
+        credit: r.credit,
+      }
+    : { particulars: r.name, debit: r.debit, credit: r.credit });
+
   groups.forEach((g) => {
-    rows.push({ type: 'group', indent: 0, values: { particulars: g.name, debit: g.debit, credit: g.credit } });
+    rows.push({ type: 'group', indent: 0, values: pickValues(g) });
     g.items.forEach((it) => {
-      rows.push({ type: 'detail', indent: 1, values: { particulars: it.name, debit: it.debit, credit: it.credit } });
+      rows.push({ type: 'detail', indent: 1, values: pickValues(it) });
     });
   });
   return rows;
@@ -34,8 +43,11 @@ function toRows(groups) {
 
 router.get('/', async (req, res) => {
   try {
-    const asOnDate = req.query.as_on_date || new Date().toISOString().split('T')[0];
-    const data = await buildTrialBalance(asOnDate, req.companyId);
+    const { fy, from_date, as_on_date } = req.query;
+    const opts = (fy || from_date)
+      ? { fy, fromDate: from_date, toDate: as_on_date }
+      : (as_on_date || new Date().toISOString().split('T')[0]);
+    const data = await buildTrialBalance(opts, req.companyId);
     res.json({ success: true, data });
   } catch (error) {
     logError(error, req, { feature: 'trial-balance' });
@@ -46,46 +58,84 @@ router.get('/', async (req, res) => {
 
 router.get('/export', async (req, res) => {
   try {
-    const asOnDate = req.query.as_on_date || new Date().toISOString().split('T')[0];
-    const fromDate = req.query.from_date;
+    const { fy, from_date, as_on_date, mode } = req.query;
+    const isFull = mode === 'full';
     const format = (req.query.format || 'pdf').toLowerCase();
-    const data = await buildTrialBalance(asOnDate, req.companyId);
+    const opts = (fy || from_date)
+      ? { fy, fromDate: from_date, toDate: as_on_date }
+      : (as_on_date || new Date().toISOString().split('T')[0]);
+
+    const data = await buildTrialBalance(opts, req.companyId);
     const companyProfile = await getCompanyProfile(req.companyId);
 
-    const subtitle = fromDate
-      ? `${formatDateLong(fromDate)} to ${formatDateLong(asOnDate)}`
-      : `as on ${formatDateLong(asOnDate)}`;
+    const subtitle = `FY ${data.financial_year}  (${formatDateLong(data.from_date)} to ${formatDateLong(data.as_on_date)})`;
 
-    const columns = [
-      { key: 'particulars', label: 'Particulars', width: 3, align: 'left' },
-      { key: 'debit', label: 'Debit', width: 1, align: 'right', money: true },
-      { key: 'credit', label: 'Credit', width: 1, align: 'right', money: true },
-    ];
-    const rows = toRows(data.groups);
-    rows.push({ type: 'total', indent: 0, values: { particulars: 'Grand Total', debit: data.grand_total_debit, credit: data.grand_total_credit } });
+    const columns = isFull
+      ? [
+          { key: 'particulars', label: 'Particulars', width: 2.2, align: 'left' },
+          { key: 'opening_debit', label: 'Op. Debit', width: 0.9, align: 'right', money: true },
+          { key: 'opening_credit', label: 'Op. Credit', width: 0.9, align: 'right', money: true },
+          { key: 'period_debit', label: 'Tx. Debit', width: 0.9, align: 'right', money: true },
+          { key: 'period_credit', label: 'Tx. Credit', width: 0.9, align: 'right', money: true },
+          { key: 'debit', label: 'Cl. Debit', width: 0.9, align: 'right', money: true },
+          { key: 'credit', label: 'Cl. Credit', width: 0.9, align: 'right', money: true },
+        ]
+      : [
+          { key: 'particulars', label: 'Particulars', width: 3, align: 'left' },
+          { key: 'debit', label: 'Debit', width: 1, align: 'right', money: true },
+          { key: 'credit', label: 'Credit', width: 1, align: 'right', money: true },
+        ];
+
+    const totalsValues = isFull
+      ? {
+          particulars: 'Grand Total',
+          opening_debit: data.grand_total_opening_debit,
+          opening_credit: data.grand_total_opening_credit,
+          period_debit: data.grand_total_period_debit,
+          period_credit: data.grand_total_period_credit,
+          debit: data.grand_total_debit,
+          credit: data.grand_total_credit,
+        }
+      : {
+          particulars: 'Grand Total',
+          debit: data.grand_total_debit,
+          credit: data.grand_total_credit,
+        };
+
+    const rows = toRows(data.groups, isFull);
+    rows.push({ type: 'total', indent: 0, values: totalsValues });
+
+    const fileSuffix = fy ? `FY-${data.financial_year}` : data.as_on_date;
 
     if (format === 'xlsx' || format === 'excel') {
       return sendExcel(res, {
-        filename: `Trial-Balance-${asOnDate}`,
+        filename: `Trial-Balance-${fileSuffix}`,
         title: 'Trial Balance',
         subtitleLines: [subtitle],
         sections: [{
-          columns: columns.map((c) => ({ ...c, excelWidth: c.key === 'particulars' ? 40 : 16 })),
+          columns: columns.map((c) => ({ ...c, excelWidth: c.key === 'particulars' ? 38 : 15 })),
           rows: rows.filter((r) => r.type !== 'total').map((r) => r.values),
-          totalsRow: { particulars: 'Grand Total', debit: data.grand_total_debit, credit: data.grand_total_credit },
+          totalsRow: totalsValues,
         }],
       });
     }
 
     const chunks = [];
     generateTallyStylePDF(
-      { companyProfile, title: 'Trial Balance', subtitle, columns, rows, groupHeader: 'Closing Balance' },
+      {
+        companyProfile,
+        title: 'Trial Balance',
+        subtitle,
+        columns,
+        rows,
+        groupHeader: isFull ? 'Opening  |  Transactions  |  Closing Balance' : 'Closing Balance',
+      },
       (c) => chunks.push(c),
       () => {
         const buf = Buffer.concat(chunks);
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Length', buf.length);
-        res.setHeader('Content-Disposition', `attachment; filename="Trial-Balance-${asOnDate}.pdf"`);
+        res.setHeader('Content-Disposition', `attachment; filename="Trial-Balance-${fileSuffix}.pdf"`);
         res.end(buf);
       }
     );
