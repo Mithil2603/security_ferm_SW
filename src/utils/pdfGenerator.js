@@ -244,9 +244,9 @@ function generateInvoicePDF(
   const finalAmt = parseFloat(invoice.final_amount) || 0;
   const amountInWords = toIndianWords(finalAmt);
 
-  // Logo helper
-  function drawLogo() {
-    if (agencySettings?.logo_locations?.invoice === false) return;
+  // Logo path resolver
+  function resolveLogoPath() {
+    if (agencySettings?.logo_locations?.invoice === false) return null;
     if (agencySettings?.agency_logo_url) {
       const logoName = path.basename(agencySettings.agency_logo_url);
       const storageConfig = require("./storageConfig");
@@ -254,52 +254,86 @@ function generateInvoicePDF(
       if (!fs.existsSync(logoPath)) {
         logoPath = path.join(storageConfig.getDefaultUploadDir(), logoName);
       }
-      if (fs.existsSync(logoPath)) {
-        try {
-          doc.image(logoPath, startX, 40, {
-            fit: [135, 80],
-            align: "left",
-            valign: "top",
-          });
-        } catch (e) {
-          logger.error("Failed to embed logo in invoice PDF:", e);
-        }
-      }
+      if (fs.existsSync(logoPath)) return logoPath;
     }
+    return null;
   }
 
   // --- Helper: Draw Company Header (Page 1) ---
   function drawCompanyHeader() {
-    drawLogo();
+    const logoPath = resolveLogoPath();
+    const topY = 30;
     const halfWidth = tableWidth / 2 - 4;
     doc.font("Helvetica-Bold").fontSize(9).fillColor("#1a365d");
-    doc.text(`GST NO. ${agencyGst}`, startX, 20, {
+    doc.text(`GST NO. ${agencyGst}`, startX, topY, {
       width: halfWidth,
       align: "left",
     });
-    doc.text(`PAN NO. ${agencyPan}`, startX + tableWidth - halfWidth, 20, {
+    doc.text(`PAN NO. ${agencyPan}`, startX + tableWidth - halfWidth, topY, {
       width: halfWidth,
       align: "right",
     });
-    doc
-      .font("Times-Bold")
-      .fontSize(22)
-      .fillColor("#D12525")
-      .text(agencyName, startX, doc.y + 4, {
-        width: tableWidth,
-        align: "center",
-      });
-    doc.font("Helvetica").fontSize(8.5).fillColor("#000000");
-    doc.text(agencyAddress.replace(/\n/g, ", "), startX, doc.y + 2, {
-      width: tableWidth,
-      align: "center",
-    });
-    doc.text(
-      `MOBILE NO.${agencyPhone}          EMAIL.ID:- ${agencyEmail}`,
-      startX,
-      doc.y + 1.5,
-      { width: tableWidth, align: "center" },
+
+    const logoTop = topY + 14;
+    const logoMaxW = 104;
+    const logoMaxH = 76;
+    let hasLogo = false;
+    if (logoPath) {
+      try {
+        doc.image(logoPath, startX, logoTop, {
+          fit: [logoMaxW, logoMaxH],
+          align: "left",
+          valign: "center",
+        });
+        hasLogo = true;
+      } catch (e) {
+        logger.error("Failed to embed logo in invoice PDF:", e);
+      }
+    }
+
+    // Give the larger left logo clear space while giving the header text generous
+    // width and vertical breathing room so the top block never feels clustered.
+    const leftReserve = hasLogo ? 96 : 0;
+    const rightReserve = hasLogo ? 12 : 0;
+    const headerTextX = startX + leftReserve;
+    const headerTextW = tableWidth - leftReserve - rightReserve;
+
+    doc.font("Times-Bold").fillColor("#B2282B");
+    drawFittedText(
+      doc,
+      agencyName,
+      headerTextX,
+      logoTop + 6,
+      headerTextW,
+      21.5,
+      15,
+      { align: "center", padding: 0 },
     );
+
+    doc.font("Helvetica").fillColor("#000000");
+    drawFittedText(
+      doc,
+      agencyAddress.replace(/\n/g, ", "),
+      headerTextX,
+      doc.y + 5,
+      headerTextW,
+      8.5,
+      7,
+      { align: "center", padding: 0 },
+    );
+    drawFittedText(
+      doc,
+      `MOBILE NO.${agencyPhone}          EMAIL.ID:- ${agencyEmail}`,
+      headerTextX,
+      doc.y + 4,
+      headerTextW,
+      8.5,
+      7,
+      { align: "center", padding: 0 },
+    );
+
+    const minLogoBottom = hasLogo ? logoTop + logoMaxH : 0;
+    return Math.max(doc.y + 12, minLogoBottom + 10);
   }
 
   // --- Helper: Draw Continuation Header (Pages 2+) ---
@@ -307,7 +341,7 @@ function generateInvoicePDF(
     doc
       .font("Times-Bold")
       .fontSize(14)
-      .fillColor("#D12525")
+      .fillColor("#B2282B")
       .text(agencyName, startX, 32, { width: tableWidth, align: "center" });
     doc
       .font("Helvetica-Bold")
@@ -324,7 +358,7 @@ function generateInvoicePDF(
   // --- Helper: Draw Top Party Info Grid (Page 1) ---
   function drawTopGrid(gridTop) {
     doc.lineWidth(1).strokeColor("#000000").fillColor("#000000");
-    const gridHeight = 92;
+    const gridHeight = 116;
     const splitX = startX + 315; // 355pt
 
     // Outer box
@@ -334,21 +368,21 @@ function generateInvoicePDF(
       .moveTo(splitX, gridTop)
       .lineTo(splitX, gridTop + gridHeight)
       .stroke();
-    // Horizontal row lines:
-    // Row 1 separator at +18
+    // Horizontal row lines (spacious padding around party details):
+    // Row 1 separator at +22
     doc
-      .moveTo(startX, gridTop + 18)
-      .lineTo(endX, gridTop + 18)
+      .moveTo(startX, gridTop + 22)
+      .lineTo(endX, gridTop + 22)
       .stroke();
-    // Row 2 separator at +37 (line above Address & Invoice No)
+    // Row 2 separator at +46 (line above Address & Invoice No)
     doc
-      .moveTo(startX, gridTop + 37)
-      .lineTo(endX, gridTop + 37)
+      .moveTo(startX, gridTop + 46)
+      .lineTo(endX, gridTop + 46)
       .stroke();
-    // Row 3 separator at +73 (line below Address & Site Name, above GST NO & Bill Date)
+    // Row 3 separator at +92 (line below Address & Site Name, above GST NO & Bill Date)
     doc
-      .moveTo(startX, gridTop + 73)
-      .lineTo(endX, gridTop + 73)
+      .moveTo(startX, gridTop + 92)
+      .lineTo(endX, gridTop + 92)
       .stroke();
 
     // Row 1: Left PARTY NAME, Right INVOICE BILL
@@ -356,11 +390,11 @@ function generateInvoicePDF(
       .font("Helvetica-Bold")
       .fontSize(9)
       .fillColor("#000000")
-      .text("PARTY NAME", startX + 6, gridTop + 4.5);
+      .text("PARTY NAME", startX + 8, gridTop + 7);
     doc
       .font("Helvetica-Bold")
       .fontSize(10.5)
-      .text("INVOICE BILL", splitX, gridTop + 4, {
+      .text("INVOICE BILL", splitX, gridTop + 6.5, {
         width: endX - splitX,
         align: "center",
       });
@@ -372,14 +406,14 @@ function generateInvoicePDF(
       : `${clientName}.`;
     doc
       .font("Helvetica-Bold")
-      .fontSize(10)
-      .text(displayClientName, startX + 6, gridTop + 22.5, {
-        width: splitX - startX - 12,
+      .fontSize(10.5)
+      .text(displayClientName, startX + 8, gridTop + 29, {
+        width: splitX - startX - 16,
       });
     doc
       .font("Helvetica-Bold")
       .fontSize(11)
-      .text(`RCM BILL   ${isRcm ? "YES" : "NO"}`, splitX, gridTop + 22, {
+      .text(`RCM BILL   ${isRcm ? "YES" : "NO"}`, splitX, gridTop + 28.5, {
         width: endX - splitX,
         align: "center",
       });
@@ -424,25 +458,25 @@ function generateInvoicePDF(
       drawFittedText(
         doc,
         cleanAddress,
-        startX + 6,
-        gridTop + 41,
-        splitX - startX - 12,
-        8,
+        startX + 8,
+        gridTop + 53,
+        splitX - startX - 16,
+        8.5,
         6.5,
-        { lineGap: 1 },
+        { lineGap: 1.5 },
       );
     }
     if (detectedSiteName) {
       doc.font("Helvetica-Bold").fontSize(8.5);
       const sitePrefix = "Site name: - ";
       const prefW = doc.widthOfString(sitePrefix);
-      doc.text(sitePrefix, startX + 6, gridTop + 57.5);
-      const maxSiteWidth = splitX - startX - 12 - prefW;
+      doc.text(sitePrefix, startX + 8, gridTop + 74);
+      const maxSiteWidth = splitX - startX - 16 - prefW;
       drawFittedText(
         doc,
         detectedSiteName,
-        startX + 6 + prefW,
-        gridTop + 57.5,
+        startX + 8 + prefW,
+        gridTop + 74,
         maxSiteWidth,
         8.5,
         6.5,
@@ -452,11 +486,11 @@ function generateInvoicePDF(
     // Row 3 Right: INVOICE NO.
     doc
       .font("Helvetica-Bold")
-      .fontSize(8.5)
+      .fontSize(9)
       .text(
         `INVOICE NO. ${invoice.invoice_number}`,
-        splitX + 8,
-        gridTop + 41.5,
+        splitX + 10,
+        gridTop + 55,
       );
 
     // Row 4: Left GST NO, Right BILL DATE
@@ -464,18 +498,18 @@ function generateInvoicePDF(
     doc
       .font("Helvetica-Bold")
       .fontSize(8.5)
-      .text(`GST NO. ${clientGst}`, startX + 6, gridTop + 77);
+      .text(`GST NO. ${clientGst}`, startX + 8, gridTop + 99);
     doc
       .font("Helvetica-Bold")
       .fontSize(8.5)
-      .text(`BILL DATE: - ${formattedBillDate}`, splitX + 8, gridTop + 77);
+      .text(`BILL DATE: - ${formattedBillDate}`, splitX + 10, gridTop + 99);
 
     return gridTop + gridHeight;
   }
 
   // --- Helper: Draw Table Header ---
   function drawTableHeader(y) {
-    const headerH = 26;
+    const headerH = 30;
     doc
       .lineWidth(1)
       .strokeColor("#000000")
@@ -492,7 +526,7 @@ function generateInvoicePDF(
       }
       doc.font("Helvetica-Bold").fontSize(7.5).fillColor("#000000");
       const isMultiLine = col.name.includes("\n");
-      const textY = isMultiLine ? y + 4 : y + 9;
+      const textY = isMultiLine ? y + 6 : y + 11;
       doc.text(col.name, curX, textY, { width: col.w, align: "center" });
       curX += col.w;
     });
@@ -502,9 +536,9 @@ function generateInvoicePDF(
 
   // --- Helper: Draw Bottom Summary Box & Footer Notes ---
   function drawBottomSummaryBox(bottomTop) {
-    const bottomH = 96;
+    const bottomH = 114;
     const splitX = startX + 315; // 355pt
-    const wordsLineY = bottomTop + 76;
+    const wordsLineY = bottomTop + 88;
 
     doc.lineWidth(1).strokeColor("#000000").fillColor("#000000");
     // Outer box
@@ -518,11 +552,11 @@ function generateInvoicePDF(
 
     // --- Left: Bank Details ---
     doc.font("Helvetica-Bold").fontSize(8.5).fillColor("#000000");
-    doc.text("Bank Details:-", startX + 6, bottomTop + 4.5);
-    doc.text(`NAME:- ${bankAccName}`, startX + 6, bottomTop + 17);
-    doc.text(`A/c No. ${bankAccNo}`, startX + 6, bottomTop + 29.5);
-    doc.text(`Bank Name :- ${bankName}`, startX + 6, bottomTop + 42);
-    doc.text(`IFSC Code:s- ${bankIfsc}`, startX + 6, bottomTop + 54.5);
+    doc.text("Bank Details:-", startX + 8, bottomTop + 7);
+    doc.text(`NAME:- ${bankAccName}`, startX + 8, bottomTop + 23);
+    doc.text(`A/c No. ${bankAccNo}`, startX + 8, bottomTop + 39);
+    doc.text(`Bank Name :- ${bankName}`, startX + 8, bottomTop + 55);
+    doc.text(`IFSC Code:- ${bankIfsc}`, startX + 8, bottomTop + 71);
 
     // --- Right: Totals Mini-Table with vertical & horizontal dividers ---
     const totalsDividerX = startX + 415; // separates label and amount (matches Table Amount column!)
@@ -532,33 +566,33 @@ function generateInvoicePDF(
       .lineTo(totalsDividerX, wordsLineY)
       .stroke();
 
-    // Horizontal lines between rows
+    // Horizontal lines between rows (22pt each)
     doc
-      .moveTo(splitX, bottomTop + 19)
-      .lineTo(endX, bottomTop + 19)
+      .moveTo(splitX, bottomTop + 22)
+      .lineTo(endX, bottomTop + 22)
       .stroke();
     doc
-      .moveTo(splitX, bottomTop + 38)
-      .lineTo(endX, bottomTop + 38)
+      .moveTo(splitX, bottomTop + 44)
+      .lineTo(endX, bottomTop + 44)
       .stroke();
     doc
-      .moveTo(splitX, bottomTop + 57)
-      .lineTo(endX, bottomTop + 57)
+      .moveTo(splitX, bottomTop + 66)
+      .lineTo(endX, bottomTop + 66)
       .stroke();
 
-    const labelW = totalsDividerX - splitX - 6;
+    const labelW = totalsDividerX - splitX - 8;
     const amtW = cols[7].w - 4; // 96pt (matches table row amount padding and right alignment!)
 
     // Row 1: TOTAL
     doc
       .font("Helvetica-Bold")
       .fontSize(8.5)
-      .text("TOTAL", splitX + 6, bottomTop + 5, { width: labelW });
+      .text("TOTAL", splitX + 8, bottomTop + 6.5, { width: labelW });
     drawFittedText(
       doc,
       subtotal.toFixed(2),
       totalsDividerX,
-      bottomTop + 5,
+      bottomTop + 6.5,
       amtW,
       8.5,
       6.5,
@@ -578,13 +612,13 @@ function generateInvoicePDF(
     doc
       .font("Helvetica-Bold")
       .fontSize(8.5)
-      .text(sgstLabel, splitX + 6, bottomTop + 24, { width: labelW });
+      .text(sgstLabel, splitX + 8, bottomTop + 28.5, { width: labelW });
     if (sgstAmt) {
       drawFittedText(
         doc,
         sgstAmt,
         totalsDividerX,
-        bottomTop + 24,
+        bottomTop + 28.5,
         amtW,
         8.5,
         6.5,
@@ -602,13 +636,13 @@ function generateInvoicePDF(
     doc
       .font("Helvetica-Bold")
       .fontSize(8.5)
-      .text(cgstLabel, splitX + 6, bottomTop + 43, { width: labelW });
+      .text(cgstLabel, splitX + 8, bottomTop + 50.5, { width: labelW });
     if (cgstAmt) {
       drawFittedText(
         doc,
         cgstAmt,
         totalsDividerX,
-        bottomTop + 43,
+        bottomTop + 50.5,
         amtW,
         8.5,
         6.5,
@@ -620,12 +654,12 @@ function generateInvoicePDF(
     doc
       .font("Helvetica-Bold")
       .fontSize(8.5)
-      .text("GROUND TOTAL", splitX + 6, bottomTop + 62, { width: labelW });
+      .text("GROUND TOTAL", splitX + 8, bottomTop + 72.5, { width: labelW });
     drawFittedText(
       doc,
       finalAmt.toFixed(2),
       totalsDividerX,
-      bottomTop + 62,
+      bottomTop + 72.5,
       amtW,
       9,
       6.5,
@@ -636,13 +670,13 @@ function generateInvoicePDF(
     doc.font("Helvetica-Bold").fontSize(8.5);
     const prefix = "Rs in word:- ";
     const pWidth = doc.widthOfString(prefix);
-    doc.text(prefix, startX + 6, wordsLineY + 5.5);
+    doc.text(prefix, startX + 8, wordsLineY + 8.5);
     drawFittedText(
       doc,
       amountInWords,
-      startX + 6 + pWidth + 2,
-      wordsLineY + 5.5,
-      tableWidth - 14 - pWidth,
+      startX + 8 + pWidth + 2,
+      wordsLineY + 8.5,
+      tableWidth - 18 - pWidth,
       8.5,
       6.5,
       { align: "left" },
@@ -680,19 +714,17 @@ function generateInvoicePDF(
 
   if (items.length <= PAGE_1_MAX) {
     // SINGLE PAGE INVOICE
-    drawCompanyHeader();
-    const gridTop = doc.y + 10;
+    const gridTop = drawCompanyHeader();
     const tableTop = drawTopGrid(gridTop);
     const dataTop = drawTableHeader(tableTop);
 
-    // Height of items block: matches benchmark photo filler vertical lines when rows <= 4,
-    // but stretches to fill the rest of the A4 page (minus the bottom summary box and
-    // footer notes) when there are few items, instead of leaving a large empty gap.
-    const rowHeight = 22;
+    // Height of items block: stretches cleanly to fill the rest of the A4 page
+    // above the bottom summary box and footer notes with balanced margins.
+    const rowHeight = 26;
     const minTableHeight = 140;
-    const bottomBoxHeight = 96; // drawBottomSummaryBox's fixed box height
-    const footerSpace = 30; // footer note + "For, <agency>" line below the box
-    const pageBottom = doc.page.height - doc.page.margins.bottom;
+    const bottomBoxHeight = 114; // drawBottomSummaryBox's fixed box height
+    const footerSpace = 22; // footer note + "For, <agency>" line below the box
+    const pageBottom = doc.page.height - 34;
     const availableForTable =
       pageBottom - dataTop - bottomBoxHeight - footerSpace;
     const tableBlockHeight = Math.max(
@@ -811,8 +843,7 @@ function generateInvoicePDF(
     const totalPages = 1 + subsequentPagesCount;
 
     // --- PAGE 1 ---
-    drawCompanyHeader();
-    const gridTop = doc.y + 10;
+    const gridTop = drawCompanyHeader();
     const tableTop = drawTopGrid(gridTop);
     const dataTop = drawTableHeader(tableTop);
 
@@ -933,7 +964,7 @@ function generateInvoicePDF(
         ? Math.max(
             70,
             pageChunk.length * rowHeight + 10,
-            doc.page.height - doc.page.margins.bottom - subDataTop - 96 - 30,
+            doc.page.height - doc.page.margins.bottom - subDataTop - 114 - 24,
           )
         : pageChunk.length * rowHeight + 10;
 

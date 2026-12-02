@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { ShieldAlert, Key, Loader2, CheckCircle, AlertTriangle, Building2, Calendar, Users, Copy, Monitor } from 'lucide-react';
 import { getApiBaseUrl } from '../utils/apiUrl';
 
-export default function LicenseActivation({ onActivated }) {
+export default function LicenseActivation({ onActivated, lockInfo = null }) {
   const [licenseKey, setLicenseKey] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -188,6 +188,36 @@ export default function LicenseActivation({ onActivated }) {
           <p className="text-slate-400 mt-2">Enterprise Security Agency Platform</p>
         </div>
 
+        {lockInfo?.reason && lockInfo.reason !== 'missing' && (
+          <div className="bg-rose-950/80 border border-rose-500/60 rounded-xl p-4 mb-4 animate-slide-up text-left">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <p className="font-bold text-rose-200">
+                  {lockInfo.reason === 'expired'
+                    ? 'Subscription Expired — Software Locked'
+                    : lockInfo.reason === 'clock_tampered'
+                    ? 'System Clock Tampering Detected'
+                    : lockInfo.reason === 'revoked'
+                    ? 'License Suspended'
+                    : lockInfo.reason === 'invalid_hwid'
+                    ? 'Machine Mismatch'
+                    : 'License Verification Required'}
+                </p>
+                <p className="text-xs text-rose-200/90 mt-1">{lockInfo.message}</p>
+                {lockInfo.license && (
+                  <p className="text-[11px] text-rose-300/80 mt-1.5 font-mono">
+                    {lockInfo.license.company}{lockInfo.license.expiresAt ? ` · Expired: ${lockInfo.license.expiresAt}` : ''}
+                  </p>
+                )}
+                <p className="text-[11px] text-emerald-300/90 mt-1.5">
+                  All your database records, invoices &amp; payroll data remain safely preserved. Enter a renewal key below to unlock immediately.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Hardware ID Card */}
         <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-4 mb-4 animate-slide-up">
           <div className="flex items-center justify-between">
@@ -257,7 +287,7 @@ export default function LicenseActivation({ onActivated }) {
                 ) : (
                   <>
                     <Key className="w-4 h-4 mr-2" />
-                    Activate License
+                    {lockInfo?.reason === 'expired' ? 'Activate Renewal Key' : 'Activate License'}
                   </>
                 )}
               </button>

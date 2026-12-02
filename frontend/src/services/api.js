@@ -110,6 +110,10 @@ api.interceptors.response.use(
       window.dispatchEvent(new Event('auth-error'));
     }
 
+    if (error.response?.status === 402) {
+      window.dispatchEvent(new CustomEvent('license-error', { detail: error.response?.data || {} }));
+    }
+
     // Log API errors using the central error interceptor (ignore expected 404s on optional resource lookups)
     if (!error.config?.url?.includes('/errors') && error.response?.status !== 404) {
       errorInterceptor.logFrontendError({

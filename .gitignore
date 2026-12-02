@@ -100,5 +100,11 @@ scratch/
 
 # ─── License signing keys (NEVER commit private keys) ────────────────────────
 tools/private.pem
+license-admin/keys/
+license-admin/netlify-portal/node_modules/
+license-admin/netlify-portal/.netlify/
 *.pem
+*.key
+license.dat
+hwid.txt
 Guard CRM Software

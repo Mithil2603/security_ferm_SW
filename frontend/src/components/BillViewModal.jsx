@@ -183,7 +183,7 @@ export default function BillViewModal({ isOpen, onClose, invoice, onEdit, onCanc
   // Shared bill markup, rendered once for the on-screen preview and once
   // (via portal) for print — keeping both perfectly in sync, including the logo.
   const renderBillDocument = () => (
-    <div className="max-w-[780px] mx-auto relative bg-white print:flex print:flex-col print:flex-1 print:h-full print:min-h-0 print:w-[780px]">
+    <div className="w-full max-w-[780px] mx-auto relative bg-white print:flex print:flex-col print:flex-1 print:min-h-0 print:w-full print:max-w-full">
       {/* Cancelled Watermark */}
       {isCancelled && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
@@ -194,50 +194,53 @@ export default function BillViewModal({ isOpen, onClose, invoice, onEdit, onCanc
       )}
 
       {/* Top Company Header (Logo, Maroon Title, Black Address/Phone/Mobile/Email, Blue GST/PAN) */}
-      <div className="mb-3">
-        <div className="flex items-start justify-between gap-2 text-sm font-bold text-[#1a365d] tracking-wide">
+      <div className="mb-3.5">
+        <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-bold text-[#1a365d] tracking-wide mb-2">
           <span>{agencyGst}</span>
           <span>{agencyPan}</span>
         </div>
-        <div className="flex items-center justify-center gap-3">
+        <div className={effectiveLogoUrl ? 'grid grid-cols-[112px_1fr_16px] items-center gap-3' : 'text-center'}>
           {effectiveLogoUrl && (
-            <img src={effectiveLogoUrl} alt="Agency Logo" className="h-28 w-auto max-w-full object-contain shrink-0 mt-6" />
+            <div className="flex items-center justify-start">
+              <img src={effectiveLogoUrl} alt="Agency Logo" className="h-24 sm:h-28 w-auto max-w-full object-contain shrink-0" />
+            </div>
           )}
-          <div className="text-center">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-widest text-[#D12525] font-serif uppercase">
+          <div className="text-center min-w-0 space-y-1.5">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-wide text-[#B2282B] font-serif uppercase leading-tight">
               {agencyName}
             </h1>
-            <p className="text-[12px] sm:text-[13px] text-black mt-0.5 font-normal">
+            <p className="text-[11px] sm:text-xs text-black font-normal leading-snug">
               {agencyAddress}
             </p>
-            <p className="flex items-center justify-center gap-6 text-[12px] sm:text-[13px] text-black font-normal">
+            <p className="flex flex-wrap items-center justify-center gap-x-6 gap-y-0.5 text-[11px] sm:text-xs text-black font-normal leading-snug">
               <span>{agencyMobile}</span>
               <span>{agencyEmail}</span>
             </p>
           </div>
+          {effectiveLogoUrl && <div aria-hidden="true" />}
         </div>
       </div>
 
-      {/* Boxed Grid Layout - Exactly Matching Reference Format */}
+      {/* Boxed Grid Layout - Exact 62% / 38% Column Alignment Across All Sections */}
       <div className="border border-black bg-white print:flex print:flex-col print:flex-1 print:min-h-0">
         {/* Row 1: PARTY NAME & INVOICE BILL */}
-        <div className="grid grid-cols-12 border-b border-black font-bold">
-          <div className="col-span-7 p-1.5 pl-2 text-xs sm:text-sm border-r border-black uppercase tracking-wider text-slate-800">
+        <div className="flex flex-row border-b border-black font-bold">
+          <div className="w-[62%] py-2 px-2.5 text-xs sm:text-sm border-r border-black uppercase tracking-wider text-slate-800">
             PARTY NAME
           </div>
-          <div className="col-span-5 p-1.5 text-xs sm:text-sm text-center uppercase tracking-wider">
+          <div className="w-[38%] py-2 px-2 text-xs sm:text-sm text-center uppercase tracking-wider">
             INVOICE BILL
           </div>
         </div>
 
         {/* Row 2: Client Name (Left) & RCM BILL (Right) */}
-        <div className="grid grid-cols-12 border-b border-black font-bold">
-          <div className="col-span-7 p-1.5 pl-2 border-r border-black flex items-center">
+        <div className="flex flex-row border-b border-black font-bold">
+          <div className="w-[62%] py-2 px-2.5 border-r border-black flex items-center">
             <h2 className="text-sm sm:text-base font-bold text-black leading-snug">
               {clientName.endsWith('.') ? clientName : `${clientName}.`}
             </h2>
           </div>
-          <div className="col-span-5 p-1.5 flex items-center justify-center text-center">
+          <div className="w-[38%] py-2 px-2 flex items-center justify-center text-center">
             <div className="text-sm sm:text-base font-extrabold tracking-wider">
               RCM BILL &nbsp;&nbsp; {isRcm ? 'YES' : 'NO'}
             </div>
@@ -245,8 +248,8 @@ export default function BillViewModal({ isOpen, onClose, invoice, onEdit, onCanc
         </div>
 
         {/* Row 3: Client Address & Site Name (Left) & INVOICE NO. (Right) */}
-        <div className="grid grid-cols-12 border-b border-black">
-          <div className="col-span-7 p-1.5 pl-2 border-r border-black flex flex-col justify-center space-y-1 text-xs text-slate-800 leading-snug">
+        <div className="flex flex-row border-b border-black min-h-[54px]">
+          <div className="w-[62%] py-2.5 px-2.5 border-r border-black flex flex-col justify-center space-y-1.5 text-xs text-slate-800 leading-snug">
             <div>{clientAddress || '—'}</div>
             {siteName && (
               <div className="font-bold text-black">
@@ -254,19 +257,19 @@ export default function BillViewModal({ isOpen, onClose, invoice, onEdit, onCanc
               </div>
             )}
           </div>
-          <div className="col-span-5 p-1.5 pl-3 sm:pl-4 flex items-center font-bold text-xs sm:text-sm uppercase tracking-tight">
+          <div className="w-[38%] py-2.5 px-3 flex items-center font-bold text-xs sm:text-sm uppercase tracking-tight">
             INVOICE NO. {invoice.invoice_number}
           </div>
         </div>
 
         {/* Row 4: GST No (Left) | Bill Date (Right) */}
-        <div className="grid grid-cols-12 border-b border-black font-bold text-xs sm:text-sm">
-          <div className="col-span-7 p-1.5 pl-2 border-r border-black flex items-center">
+        <div className="flex flex-row border-b border-black font-bold text-xs sm:text-sm">
+          <div className="w-[62%] py-2 px-2.5 border-r border-black flex items-center">
             <div className="uppercase tracking-tight">
               GST NO. {clientGst}
             </div>
           </div>
-          <div className="col-span-5 p-1.5 pl-3 sm:pl-4 flex items-center">
+          <div className="w-[38%] py-2 px-3 flex items-center">
             <div className="uppercase tracking-tight">
               BILL DATE: - {billDate}
             </div>
@@ -275,26 +278,26 @@ export default function BillViewModal({ isOpen, onClose, invoice, onEdit, onCanc
 
         {/* Items Table Header */}
         <div className="flex flex-row border-b border-black text-center text-[11px] sm:text-xs font-bold bg-white">
-          <div className="w-[5%] p-1.5 border-r border-black flex items-center justify-center">No.</div>
-          <div className="w-[27%] p-1.5 border-r border-black flex items-center justify-center">Particular</div>
-          <div className="w-[12%] p-1.5 border-r border-black flex flex-col justify-center leading-tight">
+          <div className="w-[5%] py-2 px-1 border-r border-black flex items-center justify-center">No.</div>
+          <div className="w-[27%] py-2 px-1 border-r border-black flex items-center justify-center">Particular</div>
+          <div className="w-[12%] py-2 px-1 border-r border-black flex flex-col justify-center leading-tight">
             <span>Monthly</span>
             <span>Rate</span>
           </div>
-          <div className="w-[8%] p-1.5 border-r border-black flex items-center justify-center">No.of</div>
-          <div className="w-[10%] p-1.5 border-r border-black flex flex-col justify-center leading-tight">
+          <div className="w-[8%] py-2 px-1 border-r border-black flex items-center justify-center">No.of</div>
+          <div className="w-[10%] py-2 px-1 border-r border-black flex flex-col justify-center leading-tight">
             <span>Per Day</span>
             <span>Rate</span>
           </div>
-          <div className="w-[11%] p-1.5 border-r border-black flex flex-col justify-center leading-tight">
+          <div className="w-[11%] py-2 px-1 border-r border-black flex flex-col justify-center leading-tight">
             <span>HSN</span>
             <span>CODE</span>
           </div>
-          <div className="w-[11%] p-1.5 border-r border-black flex flex-col justify-center leading-tight">
+          <div className="w-[11%] py-2 px-1 border-r border-black flex flex-col justify-center leading-tight">
             <span>Total</span>
             <span>Day</span>
           </div>
-          <div className="w-[16%] p-1.5 flex items-center justify-center">Amount</div>
+          <div className="w-[16%] py-2 px-1 flex items-center justify-center">Amount</div>
         </div>
 
         {/* Items Table Data Rows */}
@@ -307,65 +310,63 @@ export default function BillViewModal({ isOpen, onClose, invoice, onEdit, onCanc
             const amtClass = getAmtScaleClass(amtStr, true);
 
             return (
-              <div key={idx} className="flex flex-row min-h-[26px] sm:min-h-[28px] items-center border-b border-black/20 last:border-b-0 print-avoid-break">
-                <div className="w-[5%] h-full p-1 text-center border-r border-black flex items-center justify-center font-medium">
+              <div key={idx} className="flex flex-row min-h-[26px] sm:min-h-[28px] items-stretch border-b border-black/20 last:border-b-0 print-avoid-break">
+                <div className="w-[5%] py-1 px-1 text-center border-r border-black flex items-center justify-center font-medium">
                   {String(idx + 1).padStart(2, '0')}
                 </div>
-                <div className="w-[27%] h-full p-1 pl-2 text-left border-r border-black flex items-center font-medium truncate">
+                <div className="w-[27%] py-1 px-2 text-left border-r border-black flex items-center font-medium truncate">
                   {it.particular || 'Security Guard'}
                 </div>
-                <div className="w-[12%] h-full p-1 text-center border-r border-black flex items-center justify-center font-medium">
+                <div className="w-[12%] py-1 px-1 text-center border-r border-black flex items-center justify-center font-medium">
                   {m > 0 ? `${Math.round(m)}/-` : ''}
                 </div>
-                <div className="w-[8%] h-full p-1 text-center border-r border-black flex items-center justify-center font-medium">
+                <div className="w-[8%] py-1 px-1 text-center border-r border-black flex items-center justify-center font-medium">
                   {String(it.guards_count || 1).padStart(2, '0')}
                 </div>
-                <div className="w-[10%] h-full p-1 text-center border-r border-black flex items-center justify-center font-medium tabular-nums">
+                <div className="w-[10%] py-1 px-1 text-center border-r border-black flex items-center justify-center font-medium tabular-nums">
                   {r > 0 ? r.toFixed(2) : ''}
                 </div>
-                <div className="w-[11%] h-full p-1 text-center border-r border-black flex items-center justify-center font-medium">
+                <div className="w-[11%] py-1 px-1 text-center border-r border-black flex items-center justify-center font-medium">
                   {it.hsn_code || '998525'}
                 </div>
-                <div className="w-[11%] h-full p-1 text-center border-r border-black flex items-center justify-center font-medium tabular-nums">
+                <div className="w-[11%] py-1 px-1 text-center border-r border-black flex items-center justify-center font-medium tabular-nums">
                   {it.total_duty_days ?? ''}
                 </div>
-                <div className={`w-[16%] h-full p-1 pr-2 text-right flex items-center justify-end tabular-nums truncate ${amtClass}`}>
+                <div className={`w-[16%] py-1 pr-2 pl-1 text-right flex items-center justify-end tabular-nums truncate ${amtClass}`}>
                   {amtStr}
                 </div>
               </div>
             );
           })}
 
-          {/* Vertical Line Fillers when table has fewer rows (Matches photo) */}
-          {displayItems.length <= 4 && (
-            <div className="flex flex-row flex-1 min-h-[50px]">
-              <div className="w-[5%] border-r border-black"></div>
-              <div className="w-[27%] border-r border-black"></div>
-              <div className="w-[12%] border-r border-black"></div>
-              <div className="w-[8%] border-r border-black"></div>
-              <div className="w-[10%] border-r border-black"></div>
-              <div className="w-[11%] border-r border-black"></div>
-              <div className="w-[11%] border-r border-black"></div>
-              <div className="w-[16%]"></div>
-            </div>
-          )}
+          {/* Continuous vertical column dividers filling remaining table space */}
+          <div className={`flex flex-row flex-1 ${displayItems.length <= 4 ? 'min-h-[50px]' : 'min-h-[16px]'}`}>
+            <div className="w-[5%] border-r border-black"></div>
+            <div className="w-[27%] border-r border-black"></div>
+            <div className="w-[12%] border-r border-black"></div>
+            <div className="w-[8%] border-r border-black"></div>
+            <div className="w-[10%] border-r border-black"></div>
+            <div className="w-[11%] border-r border-black"></div>
+            <div className="w-[11%] border-r border-black"></div>
+            <div className="w-[16%]"></div>
+          </div>
         </div>
 
         {/* Bottom Section: Bank Details (Left 62%) & Totals Table (Right 38%) */}
         <div className="flex flex-row border-t border-black print-avoid-break">
           {/* Left: Bank Details with proper clearance so IFSC Code never touches the line */}
-          <div className="w-[62%] border-r border-black p-2.5 sm:p-3 text-xs sm:text-[13px] leading-tight flex flex-col justify-start space-y-1">
+          <div className="w-[62%] border-r border-black p-3 sm:p-3.5 text-xs sm:text-[13px] leading-tight flex flex-col justify-start space-y-1.5">
             <p className="font-bold">Bank Details:-</p>
             <p className="font-bold">NAME:- {bankAccountName}</p>
             <p className="font-bold">A/c No. {bankAccountNo}</p>
             <p className="font-bold">Bank Name :- {bankName}</p>
-            <p className="font-bold pb-2">IFSC Code:s- {bankIfsc}</p>
+            <p className="font-bold pb-1.5">IFSC Code:- {bankIfsc}</p>
           </div>
 
           {/* Right: Totals Mini-Table with vertical & horizontal dividers */}
           <div className="w-[38%] flex flex-col text-xs sm:text-sm">
             {/* TOTAL */}
-            <div className="flex-1 flex flex-row border-b border-black font-bold items-stretch min-h-[26px]">
+            <div className="flex-1 flex flex-row border-b border-black font-bold items-stretch min-h-[30px]">
               <div style={{ width: '57.895%' }} className="pl-2 border-r border-black flex items-center">TOTAL</div>
               <div style={{ width: '42.105%' }} className={`pr-2 text-right tabular-nums truncate flex items-center justify-end ${getAmtScaleClass(subtotal.toFixed(2), true)}`}>
                 {subtotal.toFixed(2)}
@@ -401,7 +402,7 @@ export default function BillViewModal({ isOpen, onClose, invoice, onEdit, onCanc
         </div>
 
         {/* Amount in Words: Full-Width Row Bounded By Horizontal Lines (Exact Benchmark Layout) */}
-        <div className="border-t border-black py-2 px-2.5 sm:px-3 text-xs sm:text-sm font-bold leading-snug print-avoid-break">
+        <div className="border-t border-black py-2.5 px-2.5 sm:px-3 text-xs sm:text-sm font-bold leading-snug print-avoid-break">
           <span>Rs in word:-</span> {amountInWords}
         </div>
       </div>
@@ -499,14 +500,21 @@ export default function BillViewModal({ isOpen, onClose, invoice, onEdit, onCanc
           <style dangerouslySetInnerHTML={{ __html: `
             @media print {
               #root { display: none !important; }
-              @page { size: A4; margin: 6mm; }
+              @page { size: A4; margin: 10mm; }
+              html, body {
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #fff !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+              }
               .print-avoid-break {
                 break-inside: avoid !important;
                 page-break-inside: avoid !important;
               }
             }
           `}} />
-          <div className="p-0 print:flex print:flex-col print:h-[285mm]">
+          <div className="p-0 print:flex print:flex-col print:min-h-[273mm]">
             {renderBillDocument()}
           </div>
         </div>,

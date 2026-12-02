@@ -83,6 +83,7 @@ function ProtectedRoute({ children, permission, role }) {
 
 function App() {
   const [licenseStatus, setLicenseStatus] = useState('checking'); // 'checking' | 'unlicensed' | 'licensed'
+  const [licenseLockInfo, setLicenseLockInfo] = useState(null);
   const [setupStatus, setSetupStatus] = useState('checking'); // 'checking' | 'needs-setup' | 'complete'
   const [showDbConfig, setShowDbConfig] = useState(false);
   const [dbConfig, setDbConfig] = useState({
@@ -97,10 +98,30 @@ function App() {
 
   useEffect(() => {
     checkLicense();
+    const onLicenseError = (ev) => {
+      setLicenseLockInfo(ev?.detail || { reason: 'expired', message: 'License expired or invalid. Please renew.' });
+      setLicenseStatus('unlicensed');
+    };
+    window.addEventListener('license-error', onLicenseError);
+    return () => window.removeEventListener('license-error', onLicenseError);
   }, []);
 
   const checkLicense = async () => {
-    setLicenseStatus('licensed');
+    try {
+      const baseUrl = getApiBaseUrl();
+      const response = await fetch(`${baseUrl}/license/status`);
+      const data = await response.json();
+      if (data && data.licensed) {
+        setLicenseLockInfo(null);
+        setLicenseStatus('licensed');
+      } else {
+        setLicenseLockInfo(data || { reason: 'missing', message: 'License activation required' });
+        setLicenseStatus('unlicensed');
+        return;
+      }
+    } catch (_) {
+      setLicenseStatus('licensed');
+    }
     checkSetupStatus();
   };
 
@@ -197,8 +218,23 @@ function App() {
   if (licenseStatus === 'unlicensed') {
     return (
       <LicenseActivation
-        onActivated={() => {
-          setLicenseStatus('licensed');
+        lockInfo={licenseLockInfo}
+        onActivated={async () => {
+          try {
+      const baseUrl = getApiBaseUrl();
+      const response = await fetch(`${baseUrl}/license/status`);
+      const data = await response.json();
+      if (data && data.licensed) {
+        setLicenseLockInfo(null);
+        setLicenseStatus('licensed');
+      } else {
+        setLicenseLockInfo(data || { reason: 'missing', message: 'License activation required' });
+        setLicenseStatus('unlicensed');
+        return;
+      }
+    } catch (_) {
+      setLicenseStatus('licensed');
+    }
           checkSetupStatus();
         }}
       />

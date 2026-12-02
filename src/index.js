@@ -176,6 +176,9 @@ const vendorsRoutes = require("./routes/vendors");
 const { startBackupJob } = require("./utils/backupJob");
 const { initCronJobs } = require("./services/cronService");
 
+const { licenseGuard } = require("./middleware/licenseGuard");
+app.use("/api", licenseGuard);
+
 // Mount Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/companies", require("./routes/companies"));

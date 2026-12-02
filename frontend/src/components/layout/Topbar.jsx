@@ -1,5 +1,5 @@
 import { useAuth } from '../../context/AuthContext';
-import { LogOut, Bell, AlertTriangle, XCircle, Info, ChevronRight, Menu, Building2, Check, Loader2, ArrowLeftRight } from 'lucide-react';
+import { LogOut, Bell, AlertTriangle, XCircle, Info, ChevronRight, Menu, Building2, Check, Loader2, ArrowLeftRight, Key } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import api from '../../services/api';
@@ -41,6 +41,7 @@ export default function Topbar({ sidebarOpen, setSidebarOpen, setMobileMenuOpen 
   const [switchingId, setSwitchingId] = useState(null);
   const [agencySettings, setAgencySettings] = useState({ agency_name: 'SecurManage', agency_logo_url: '' });
   const [logoError, setLogoError] = useState(false);
+  const [licenseInfo, setLicenseInfo] = useState(null);
   const dropdownRef = useRef(null);
   const companyMenuRef = useRef(null);
 
@@ -72,6 +73,10 @@ export default function Topbar({ sidebarOpen, setSidebarOpen, setMobileMenuOpen 
   useEffect(() => {
     api.get('/reports/alerts').then(res => {
       if (res.success) setAlerts(res.alerts || []);
+    }).catch(() => {});
+
+    api.get('/license/status').then(res => {
+      if (res?.license) setLicenseInfo(res.license);
     }).catch(() => {});
 
     api.get('/settings/system/agency_settings')
@@ -197,6 +202,21 @@ export default function Topbar({ sidebarOpen, setSidebarOpen, setMobileMenuOpen 
       </div>
 
       <div className="flex items-center space-x-4 md:space-x-6 shrink-0">
+        {licenseInfo && licenseInfo.daysRemaining !== null && licenseInfo.daysRemaining <= 30 && (
+          <Link
+            to="/settings?tab=license"
+            title={`Subscription expires on ${licenseInfo.expiresAt}. Click to enter renewal key.`}
+            className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold no-underline transition-colors ${
+              licenseInfo.daysRemaining <= 7
+                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30 animate-pulse'
+                : 'bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30'
+            }`}
+          >
+            <Key className="w-3.5 h-3.5" />
+            {licenseInfo.daysRemaining <= 0 ? 'Expired · Renew' : `Renew (${licenseInfo.daysRemaining}d)`}
+          </Link>
+        )}
+
         {/* Alert Bell */}
         <div className="relative" ref={dropdownRef}>
           <button
