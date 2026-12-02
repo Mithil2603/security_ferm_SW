@@ -262,7 +262,7 @@ function generateInvoicePDF(
   // --- Helper: Draw Company Header (Page 1) ---
   function drawCompanyHeader() {
     const logoPath = resolveLogoPath();
-    const topY = 30;
+    const topY = 26;
     const halfWidth = tableWidth / 2 - 4;
     doc.font("Helvetica-Bold").fontSize(9).fillColor("#1a365d");
     doc.text(`GST NO. ${agencyGst}`, startX, topY, {
@@ -274,7 +274,7 @@ function generateInvoicePDF(
       align: "right",
     });
 
-    const logoTop = topY + 14;
+    const logoTop = topY + 24;
     const logoMaxW = 104;
     const logoMaxH = 76;
     let hasLogo = false;
@@ -303,7 +303,7 @@ function generateInvoicePDF(
       doc,
       agencyName,
       headerTextX,
-      logoTop + 6,
+      logoTop + 15,
       headerTextW,
       21.5,
       15,
@@ -358,7 +358,7 @@ function generateInvoicePDF(
   // --- Helper: Draw Top Party Info Grid (Page 1) ---
   function drawTopGrid(gridTop) {
     doc.lineWidth(1).strokeColor("#000000").fillColor("#000000");
-    const gridHeight = 116;
+    const gridHeight = 128;
     const splitX = startX + 315; // 355pt
 
     // Outer box
@@ -374,15 +374,15 @@ function generateInvoicePDF(
       .moveTo(startX, gridTop + 22)
       .lineTo(endX, gridTop + 22)
       .stroke();
-    // Row 2 separator at +46 (line above Address & Invoice No)
+    // Row 2 separator at +52 (extra vertical space around Client Name & RCM BILL)
     doc
-      .moveTo(startX, gridTop + 46)
-      .lineTo(endX, gridTop + 46)
+      .moveTo(startX, gridTop + 52)
+      .lineTo(endX, gridTop + 52)
       .stroke();
-    // Row 3 separator at +92 (line below Address & Site Name, above GST NO & Bill Date)
+    // Row 3 separator at +98 (line below Address & Site Name, above GST NO & Bill Date)
     doc
-      .moveTo(startX, gridTop + 92)
-      .lineTo(endX, gridTop + 92)
+      .moveTo(startX, gridTop + 98)
+      .lineTo(endX, gridTop + 98)
       .stroke();
 
     // Row 1: Left PARTY NAME, Right INVOICE BILL
@@ -407,13 +407,13 @@ function generateInvoicePDF(
     doc
       .font("Helvetica-Bold")
       .fontSize(10.5)
-      .text(displayClientName, startX + 8, gridTop + 29, {
+      .text(displayClientName, startX + 8, gridTop + 32, {
         width: splitX - startX - 16,
       });
     doc
       .font("Helvetica-Bold")
       .fontSize(11)
-      .text(`RCM BILL   ${isRcm ? "YES" : "NO"}`, splitX, gridTop + 28.5, {
+      .text(`RCM BILL   ${isRcm ? "YES" : "NO"}`, splitX, gridTop + 31.5, {
         width: endX - splitX,
         align: "center",
       });
@@ -459,7 +459,7 @@ function generateInvoicePDF(
         doc,
         cleanAddress,
         startX + 8,
-        gridTop + 53,
+        gridTop + 59,
         splitX - startX - 16,
         8.5,
         6.5,
@@ -470,13 +470,13 @@ function generateInvoicePDF(
       doc.font("Helvetica-Bold").fontSize(8.5);
       const sitePrefix = "Site name: - ";
       const prefW = doc.widthOfString(sitePrefix);
-      doc.text(sitePrefix, startX + 8, gridTop + 74);
+      doc.text(sitePrefix, startX + 8, gridTop + 80);
       const maxSiteWidth = splitX - startX - 16 - prefW;
       drawFittedText(
         doc,
         detectedSiteName,
         startX + 8 + prefW,
-        gridTop + 74,
+        gridTop + 80,
         maxSiteWidth,
         8.5,
         6.5,
@@ -490,7 +490,7 @@ function generateInvoicePDF(
       .text(
         `INVOICE NO. ${invoice.invoice_number}`,
         splitX + 10,
-        gridTop + 55,
+        gridTop + 61,
       );
 
     // Row 4: Left GST NO, Right BILL DATE
@@ -498,11 +498,11 @@ function generateInvoicePDF(
     doc
       .font("Helvetica-Bold")
       .fontSize(8.5)
-      .text(`GST NO. ${clientGst}`, startX + 8, gridTop + 99);
+      .text(`GST NO. ${clientGst}`, startX + 8, gridTop + 108);
     doc
       .font("Helvetica-Bold")
       .fontSize(8.5)
-      .text(`BILL DATE: - ${formattedBillDate}`, splitX + 10, gridTop + 99);
+      .text(`BILL DATE: - ${formattedBillDate}`, splitX + 10, gridTop + 108);
 
     return gridTop + gridHeight;
   }

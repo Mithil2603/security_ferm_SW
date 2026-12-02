@@ -195,17 +195,17 @@ export default function BillViewModal({ isOpen, onClose, invoice, onEdit, onCanc
 
       {/* Top Company Header (Logo, Maroon Title, Black Address/Phone/Mobile/Email, Blue GST/PAN) */}
       <div className="mb-3.5">
-        <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-bold text-[#1a365d] tracking-wide mb-2">
+        <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-bold text-[#1a365d] tracking-wide mb-3.5">
           <span>{agencyGst}</span>
           <span>{agencyPan}</span>
         </div>
-        <div className={effectiveLogoUrl ? 'grid grid-cols-[112px_1fr_16px] items-center gap-3' : 'text-center'}>
+        <div className={effectiveLogoUrl ? 'grid grid-cols-[112px_1fr_16px] items-center gap-3 pt-1.5' : 'text-center pt-1.5'}>
           {effectiveLogoUrl && (
             <div className="flex items-center justify-start">
               <img src={effectiveLogoUrl} alt="Agency Logo" className="h-24 sm:h-28 w-auto max-w-full object-contain shrink-0" />
             </div>
           )}
-          <div className="text-center min-w-0 space-y-1.5">
+          <div className="text-center min-w-0 space-y-1.5 pt-1">
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-wide text-[#B2282B] font-serif uppercase leading-tight">
               {agencyName}
             </h1>
@@ -234,13 +234,13 @@ export default function BillViewModal({ isOpen, onClose, invoice, onEdit, onCanc
         </div>
 
         {/* Row 2: Client Name (Left) & RCM BILL (Right) */}
-        <div className="flex flex-row border-b border-black font-bold">
-          <div className="w-[62%] py-2 px-2.5 border-r border-black flex items-center">
+        <div className="flex flex-row border-b border-black font-bold min-h-[42px]">
+          <div className="w-[62%] py-3 px-2.5 border-r border-black flex items-center">
             <h2 className="text-sm sm:text-base font-bold text-black leading-snug">
               {clientName.endsWith('.') ? clientName : `${clientName}.`}
             </h2>
           </div>
-          <div className="w-[38%] py-2 px-2 flex items-center justify-center text-center">
+          <div className="w-[38%] py-3 px-2 flex items-center justify-center text-center">
             <div className="text-sm sm:text-base font-extrabold tracking-wider">
               RCM BILL &nbsp;&nbsp; {isRcm ? 'YES' : 'NO'}
             </div>
@@ -263,13 +263,13 @@ export default function BillViewModal({ isOpen, onClose, invoice, onEdit, onCanc
         </div>
 
         {/* Row 4: GST No (Left) | Bill Date (Right) */}
-        <div className="flex flex-row border-b border-black font-bold text-xs sm:text-sm">
-          <div className="w-[62%] py-2 px-2.5 border-r border-black flex items-center">
+        <div className="flex flex-row border-b border-black font-bold text-xs sm:text-sm min-h-[40px]">
+          <div className="w-[62%] py-3 px-2.5 border-r border-black flex items-center">
             <div className="uppercase tracking-tight">
               GST NO. {clientGst}
             </div>
           </div>
-          <div className="w-[38%] py-2 px-3 flex items-center">
+          <div className="w-[38%] py-3 px-3 flex items-center">
             <div className="uppercase tracking-tight">
               BILL DATE: - {billDate}
             </div>
